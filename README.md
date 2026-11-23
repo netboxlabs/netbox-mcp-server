@@ -182,6 +182,7 @@ The server supports multiple configuration sources with the following precedence
 |---------|------|---------|----------|-------------|
 | `NETBOX_URL` | URL | - | Yes | Base URL of your NetBox instance (e.g., https://netbox.example.com/) |
 | `NETBOX_TOKEN` | String | - | Unless `TOKEN_PASSTHROUGH` | API token for authentication. Must not be set with `TOKEN_PASSTHROUGH`. |
+| `NETBOX_EXTRA_HEADERS` | JSON object | - | No | Extra HTTP headers sent with every request to NetBox, for when it sits behind a gateway or tunnel. See [Extra Headers for NetBox](#extra-headers-for-netbox). |
 | `TRANSPORT` | `stdio` \| `http` | `stdio` | No | MCP transport protocol |
 | `HOST` | String | `127.0.0.1` | If HTTP | Host address for HTTP server |
 | `PORT` | Integer | `8000` | If HTTP | Port for HTTP server |
@@ -287,6 +288,26 @@ Limitations:
   which is this server, not the user. Tokens with Allowed IPs only work if the allowed
   range includes this server.
 
+#### Extra Headers for NetBox
+
+If NetBox sits behind a gateway, reverse proxy or tunnel that needs its own headers,
+set `NETBOX_EXTRA_HEADERS` to a JSON object. The headers are sent with every request
+the server makes to NetBox.
+
+```bash
+# NETBOX_URL points at a local tunnel, but NetBox only accepts its public hostname
+export NETBOX_URL=http://localhost:8444/
+export NETBOX_EXTRA_HEADERS='{"Host": "netbox.example.com"}'
+
+# A gateway in front of NetBox that requires its own credentials
+export NETBOX_EXTRA_HEADERS='{"CF-Access-Client-Id": "<id>", "CF-Access-Client-Secret": "<secret>"}'
+```
+
+- Only the person running the server can set these; MCP clients cannot add or change them.
+- Values are treated as secrets: the startup log lists header names only.
+- `Authorization` cannot be set here. Use `NETBOX_TOKEN` or token passthrough.
+- The server refuses to start if the value is not valid JSON or a header is malformed.
+
 ### Example .env File
 
 Create a `.env` file in the project root:
@@ -306,6 +327,10 @@ TRANSPORT=stdio
 # MCP_AUTH_TOKEN=a-strong-random-token
 # Use each client's own NetBox token instead of NETBOX_TOKEN (HTTP only)
 # TOKEN_PASSTHROUGH=true
+
+# Extra headers for every NetBox request (optional, JSON object). For example,
+# when NETBOX_URL is a local tunnel and NetBox only accepts its public hostname:
+# NETBOX_EXTRA_HEADERS='{"Host": "netbox.example.com"}'
 
 # Security (optional, defaults to true)
 VERIFY_SSL=true

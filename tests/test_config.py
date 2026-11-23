@@ -196,3 +196,62 @@ def test_configure_logging_shows_http_clients_at_debug():
     assert root_logger.level == logging.DEBUG
     assert urllib3_logger.level == logging.DEBUG
     assert httpx_logger.level == logging.DEBUG
+
+
+# ===== NETBOX_EXTRA_HEADERS =====
+
+_BASE_ENV = {"NETBOX_URL": "https://netbox.example.com/", "NETBOX_TOKEN": "test-token"}
+
+
+def _settings_from_env(**env: str) -> Settings:
+    with patch.dict("os.environ", {**_BASE_ENV, **env}, clear=True):
+        return Settings(_env_file=None)
+
+
+def test_extra_headers_default_to_none():
+    assert _settings_from_env().netbox_extra_headers == {}
+
+
+def test_extra_headers_parse_from_json_env():
+    settings = _settings_from_env(
+        NETBOX_EXTRA_HEADERS='{"Host": "netbox.example.com", "X-Gateway-Key": "s3cret"}'
+    )
+    headers = {k: v.get_secret_value() for k, v in settings.netbox_extra_headers.items()}
+    assert headers == {"Host": "netbox.example.com", "X-Gateway-Key": "s3cret"}
+
+
+def test_extra_headers_values_stay_out_of_config_summary():
+    settings = _settings_from_env(NETBOX_EXTRA_HEADERS='{"X-Gateway-Key": "s3cret"}')
+    summary = settings.get_effective_config_summary()
+    assert summary["netbox_extra_headers"] == ["X-Gateway-Key"]
+    assert "s3cret" not in repr(summary)
+    assert "s3cret" not in repr(settings)
+
+
+@pytest.mark.parametrize("name", ["Authorization", "authorization", "AUTHORIZATION"])
+def test_extra_headers_cannot_set_authorization(name):
+    with pytest.raises(ValidationError, match="cannot set Authorization") as error:
+        _settings_from_env(NETBOX_EXTRA_HEADERS=f'{{"{name}": "Bearer s3cret"}}')
+    assert "s3cret" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"Bad Name": "s3cret"}',
+        '{"": "s3cret"}',
+        '{"X-Key": "s3cret\\r\\nX-Evil: 1"}',
+        '{"X-Key": "s3cr\u00e9t"}',
+    ],
+    ids=["space-in-name", "empty-name", "newline-in-value", "non-ascii-value"],
+)
+def test_extra_headers_reject_malformed_headers_without_echoing_values(raw):
+    with pytest.raises(ValidationError) as error:
+        _settings_from_env(NETBOX_EXTRA_HEADERS=raw)
+    assert "s3cret" not in str(error.value)
+
+
+def test_extra_headers_invalid_json_fails_startup_without_echoing_value():
+    with pytest.raises(Exception) as error:  # noqa: PT011 - pydantic-settings SettingsError
+        _settings_from_env(NETBOX_EXTRA_HEADERS='{"X-Gateway-Key": "s3cret"')
+    assert "s3cret" not in str(error.value)

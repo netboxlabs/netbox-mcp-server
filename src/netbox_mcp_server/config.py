@@ -2,6 +2,7 @@
 
 import logging
 import logging.config
+import re
 from typing import Any, Literal
 from urllib.parse import urlparse
 
@@ -34,6 +35,14 @@ class Settings(BaseSettings):
     Clients send 'Authorization: Bearer <netbox token>'. The server checks the token
     against NetBox and makes every API call with it, so NetBox applies that user's
     permissions. Only valid with transport='http'.
+    """
+
+    netbox_extra_headers: dict[str, SecretStr] = Field(default_factory=dict)
+    """Extra HTTP headers sent with every request to NetBox, as a JSON object.
+
+    For deployments where NetBox sits behind a gateway or tunnel that needs its own
+    headers, e.g. '{"Host": "netbox.example.com"}' when NETBOX_URL points at a local
+    tunnel. Values are treated as secrets. Authorization cannot be set here.
     """
 
     # ===== Transport Settings =====
@@ -80,6 +89,9 @@ class Settings(BaseSettings):
         env_prefix="",  # No prefix, use field names directly
         extra="ignore",  # Ignore unknown environment variables
         case_sensitive=False,  # Environment variables are case-insensitive
+        # Validation errors would otherwise print the rejected input, which can
+        # include NETBOX_TOKEN or header values.
+        hide_input_in_errors=True,
     )
 
     # ===== Validators =====
@@ -141,6 +153,26 @@ class Settings(BaseSettings):
             )
         return self
 
+    @field_validator("netbox_extra_headers")
+    @classmethod
+    def validate_netbox_extra_headers(cls, v: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        """Ensure extra headers are well formed and cannot replace NetBox authentication."""
+        for name, value in v.items():
+            # Messages name the header only: values may be gateway credentials.
+            if not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", name):
+                raise ValueError(f"Invalid header name in NETBOX_EXTRA_HEADERS: {name!r}")
+            if name.lower() == "authorization":
+                raise ValueError(
+                    "NETBOX_EXTRA_HEADERS cannot set Authorization; use NETBOX_TOKEN "
+                    "or TOKEN_PASSTHROUGH"
+                )
+            # Printable ASCII and tab only: anything else cannot be sent as a header.
+            if re.search(r"[^\t\x20-\x7e]", value.get_secret_value()):
+                raise ValueError(
+                    f"Header {name!r} in NETBOX_EXTRA_HEADERS has control or non-ASCII characters"
+                )
+        return v
+
     @field_validator("cors_origins")
     @classmethod
     def validate_cors_origins(cls, v: list[str]) -> list[str]:
@@ -166,6 +198,7 @@ class Settings(BaseSettings):
             "netbox_url": str(self.netbox_url),
             "netbox_token": "***REDACTED***" if self.netbox_token else None,
             "token_passthrough": self.token_passthrough,
+            "netbox_extra_headers": sorted(self.netbox_extra_headers),  # names only
             "transport": self.transport,
             "verify_ssl": self.verify_ssl,
             "enable_plugin_discovery": self.enable_plugin_discovery,

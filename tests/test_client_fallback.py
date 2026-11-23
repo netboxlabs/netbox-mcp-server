@@ -24,6 +24,60 @@ def client():
 
 
 # ============================================================================
+# Extra Headers
+# ============================================================================
+
+
+def _sent_headers(client: NetBoxRestClient) -> httpx2.Headers:
+    """Return the headers of one GET as NetBox would receive them."""
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json={})
+
+    client.session._transport = httpx2.MockTransport(handler)
+    client.get("status")
+    return seen[0].headers
+
+
+def test_no_extra_headers_by_default(client):
+    """Without extra_headers, Host comes from the URL."""
+    assert "host" not in client.session.headers
+
+
+def test_extra_headers_are_sent_on_every_request():
+    """A Host override and a gateway header both reach NetBox, with the token."""
+    client = NetBoxRestClient(
+        url="http://localhost:8444",
+        token="test-token",
+        extra_headers={"Host": "netbox.example.com", "X-Gateway-Key": "k"},
+    )
+    headers = _sent_headers(client)
+    assert headers["host"] == "netbox.example.com"
+    assert headers["x-gateway-key"] == "k"
+    assert headers["authorization"] == "Token test-token"
+
+
+def test_extra_headers_apply_to_per_user_clients():
+    """Clients made by with_token share the session, so they send the extras too."""
+    base = NetBoxRestClient(
+        url="http://localhost:8444", token=None, extra_headers={"Host": "netbox.example.com"}
+    )
+    headers = _sent_headers(base.with_token("nbt_alice.secret"))
+    assert headers["host"] == "netbox.example.com"
+    assert headers["authorization"] == "Bearer nbt_alice.secret"
+
+
+def test_extra_headers_cannot_replace_json_headers():
+    """The client's own Accept and Content-Type win over extra headers."""
+    client = NetBoxRestClient(
+        url="http://localhost:8444", token="t", extra_headers={"Accept": "text/html"}
+    )
+    assert _sent_headers(client)["accept"] == "application/json"
+
+
+# ============================================================================
 # Fallback Trigger Conditions
 # ============================================================================
 
