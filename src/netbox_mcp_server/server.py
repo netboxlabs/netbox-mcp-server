@@ -788,7 +788,11 @@ def netbox_get_available_prefixes(
     limit: Annotated[int, Field(default=5, ge=1, le=100)] = 5,
 ) -> list[dict]:
     """
-    Find free (unallocated) space inside a prefix. Read-only.
+    Find space inside a prefix that is not covered by a child prefix. Read-only.
+
+    Only child prefixes are considered. IP addresses and IP ranges assigned directly
+    under the parent are not subtracted, so check ipam.ipaddress and ipam.iprange
+    (e.g. with the "parent" filter) before treating a candidate as empty.
 
     Args:
         parent_id: ID of the parent prefix (ipam.prefix)
@@ -804,8 +808,13 @@ def netbox_get_available_prefixes(
     the parent prefix. The same CIDR often exists globally and in VRFs, so look up the
     parent ID with its VRF and pass vrf_id to avoid answering for the wrong routing table:
 
+        # Parent in VRF 5
         prefixes = netbox_get_objects("ipam.prefix", {"prefix": "10.0.0.0/16", "vrf_id": 5}, fields=["id"])
         netbox_get_available_prefixes(parent_id=prefixes["results"][0]["id"], vrf_id=5, prefix_length=26)
+
+        # Parent in the global table: the filter takes "null", this tool takes "global"
+        prefixes = netbox_get_objects("ipam.prefix", {"prefix": "10.0.0.0/16", "vrf_id": "null"}, fields=["id"])
+        netbox_get_available_prefixes(parent_id=prefixes["results"][0]["id"], vrf_id="global", prefix_length=26)
 
     Returns:
         List of {"family", "prefix", "vrf"} items. An empty list means there is no
