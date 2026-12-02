@@ -2,6 +2,37 @@
 
 <!-- version list -->
 
+## v1.5.0 (2026-12-02)
+
+### Bug Fixes
+
+- **deps**: Update dependency fastmcp to >=4.2.6,<5
+  ([#234](https://github.com/netboxlabs/netbox-mcp-server/pull/234),
+  [`b28673d`](https://github.com/netboxlabs/netbox-mcp-server/commit/b28673d29118b065dacee50369c2fa16a5f1f6a6))
+
+### Chores
+
+- **renovate**: Give fastmcp its own update group
+  ([#230](https://github.com/netboxlabs/netbox-mcp-server/pull/230),
+  [`9b6fdbb`](https://github.com/netboxlabs/netbox-mcp-server/commit/9b6fdbba133d63d238856956cedf8ffb947d1e8a))
+
+### Documentation
+
+- Correct the client license reference
+  ([#232](https://github.com/netboxlabs/netbox-mcp-server/pull/232),
+  [`285460e`](https://github.com/netboxlabs/netbox-mcp-server/commit/285460e119f5438eb34e86d48deef6718d88179b))
+
+- **tools**: Clarify available prefixes docstring
+  ([#231](https://github.com/netboxlabs/netbox-mcp-server/pull/231),
+  [`8e57fa2`](https://github.com/netboxlabs/netbox-mcp-server/commit/8e57fa2a3adc08c839763523b1ad9b50c6e770bd))
+
+### Features
+
+- **tools**: Add netbox_get_available_prefixes tool
+  ([#231](https://github.com/netboxlabs/netbox-mcp-server/pull/231),
+  [`8e57fa2`](https://github.com/netboxlabs/netbox-mcp-server/commit/8e57fa2a3adc08c839763523b1ad9b50c6e770bd))
+
+
 ## v1.4.0 (2026-11-23)
 
 ### Bug Fixes
