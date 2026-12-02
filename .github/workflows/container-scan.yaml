@@ -41,8 +41,6 @@ jobs:
           load: true
           push: false
           platforms: linux/amd64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
           tags: netbox-mcp-server:scan
 
       - name: Scan image for vulnerabilities
