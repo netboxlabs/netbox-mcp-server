@@ -14,7 +14,7 @@ keywords = ["netbox", "mcp", "model-context-protocol"]
 requires-python = ">=3.11,<3.16"
 dependencies = [
     "httpx2>=2.12.0",
-    "fastmcp>=4.1.8,<5",
+    "fastmcp>=4.2.6,<5",
     "pydantic>=2.14.3",
     "pydantic-settings>=2.16.3",
 ]
