@@ -109,10 +109,11 @@ class Settings(BaseSettings):
     @field_validator("netbox_url")
     @classmethod
     def validate_netbox_url(cls, v: AnyUrl) -> AnyUrl:
-        """Ensure NetBox URL has a scheme and host."""
-        if not v.scheme or not v.host:
+        """Ensure the NetBox REST API URL uses HTTP or HTTPS and has a host."""
+        if v.scheme not in ("http", "https") or not v.host:
             raise ValueError(
-                "NETBOX_URL must include scheme and host (e.g., https://netbox.example.com/)"
+                "NETBOX_URL must use http or https and include a host "
+                "(e.g., https://netbox.example.com/)"
             )
         return v
 
