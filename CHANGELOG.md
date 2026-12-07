@@ -2,6 +2,45 @@
 
 <!-- version list -->
 
+## v1.5.1 (2026-12-07)
+
+### Bug Fixes
+
+- Reject unsupported NetBox URL schemes
+  ([#238](https://github.com/netboxlabs/netbox-mcp-server/pull/238),
+  [`8752629`](https://github.com/netboxlabs/netbox-mcp-server/commit/87526290ac4e5e5c76bd5c42b17d4c9c4ffb6c63))
+
+- **tools**: Correct changelog examples and response fields
+  ([#239](https://github.com/netboxlabs/netbox-mcp-server/pull/239),
+  [`d9cf6a9`](https://github.com/netboxlabs/netbox-mcp-server/commit/d9cf6a9edbdd7b52818fb9d2ca4c96f6394a9650))
+
+- **tools**: Keep changelog and available-prefix guidance in tool descriptions
+  ([#239](https://github.com/netboxlabs/netbox-mcp-server/pull/239),
+  [`d9cf6a9`](https://github.com/netboxlabs/netbox-mcp-server/commit/d9cf6a9edbdd7b52818fb9d2ca4c96f6394a9650))
+
+### Chores
+
+- **deps**: Update ghcr.io/astral-sh/uv docker tag to v0.13.13
+  ([#237](https://github.com/netboxlabs/netbox-mcp-server/pull/237),
+  [`b44de10`](https://github.com/netboxlabs/netbox-mcp-server/commit/b44de10b04e225852721369474374cd1e7fb5099))
+
+- **deps**: Update non-major github actions
+  ([#233](https://github.com/netboxlabs/netbox-mcp-server/pull/233),
+  [`111f8ab`](https://github.com/netboxlabs/netbox-mcp-server/commit/111f8ab8136065b0d413477c780690f3b1e2a861))
+
+### Continuous Integration
+
+- Build container images without the layer cache
+  ([#236](https://github.com/netboxlabs/netbox-mcp-server/pull/236),
+  [`4c6d9bc`](https://github.com/netboxlabs/netbox-mcp-server/commit/4c6d9bca8a72a070eacfaccb596039d08d22613d))
+
+### Testing
+
+- Cover supported and unsupported NetBox URL schemes
+  ([#238](https://github.com/netboxlabs/netbox-mcp-server/pull/238),
+  [`8752629`](https://github.com/netboxlabs/netbox-mcp-server/commit/87526290ac4e5e5c76bd5c42b17d4c9c4ffb6c63))
+
+
 ## v1.5.0 (2026-12-02)
 
 ### Bug Fixes
