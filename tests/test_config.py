@@ -38,6 +38,25 @@ def test_settings_validates_url_format():
         Settings(netbox_url="not-a-valid-url", netbox_token="test-token")
 
 
+@pytest.mark.parametrize("scheme", ["ftp", "ws"])
+def test_settings_rejects_non_http_netbox_urls(scheme: str) -> None:
+    """Reject protocols the NetBox REST client cannot use."""
+    with pytest.raises(ValidationError, match="must use http or https and include a host"):
+        Settings(
+            netbox_url=f"{scheme}://netbox.example.com/",
+            netbox_token="test-token",
+            _env_file=None,
+        )
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_settings_accepts_http_netbox_urls(scheme: str) -> None:
+    """Preserve supported REST URLs, including deployment under a path."""
+    url = f"{scheme}://netbox.example.com:8080/netbox/"
+    settings = Settings(netbox_url=url, netbox_token="test-token", _env_file=None)
+    assert str(settings.netbox_url) == url
+
+
 def test_settings_validates_port_range():
     """Test that port must be in valid range."""
 
