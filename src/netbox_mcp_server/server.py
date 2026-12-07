@@ -628,20 +628,6 @@ def netbox_get_changelogs(filters: dict):
     """
     Get object change records (changelogs) from NetBox based on filters.
 
-    Args:
-        filters: dict of filters to apply to the API call based on the NetBox API filtering options
-
-    Returns:
-        Paginated response dict with the following structure:
-            - count: Total number of changelog entries matching the query
-                     ALWAYS REFER TO THIS FIELD FOR THE TOTAL NUMBER OF CHANGELOG ENTRIES MATCHING THE QUERY
-            - next: URL to next page (or null if no more pages)
-                    ALWAYS REFER TO THIS FIELD FOR THE NEXT PAGE OF RESULTS
-            - previous: URL to previous page (or null if on first page)
-                        ALWAYS REFER TO THIS FIELD FOR THE PREVIOUS PAGE OF RESULTS
-            - results: Array of changelog entries for this page
-                       ALWAYS REFER TO THIS FIELD FOR THE CHANGELOG ENTRIES ON THIS PAGE
-
     Filtering options include:
     - user_id: Filter by user ID who made the change
     - user: Filter by username who made the change
@@ -649,12 +635,12 @@ def netbox_get_changelogs(filters: dict):
                               Note: This expects a numeric ID, not an object type string
     - changed_object_id: Filter by ID of the changed object
     - object_repr: Filter by object representation (usually contains object name)
-    - action: Filter by action type (created, updated, deleted)
+    - action: Filter by action type (create, update, delete)
     - time_before: Filter for changes made before a given time (ISO 8601 format)
     - time_after: Filter for changes made after a given time (ISO 8601 format)
     - q: Search term to filter by object representation
 
-    Examples:
+    Example filters:
     To find all changes made to a specific object by ID:
     {"changed_object_id": 123}
 
@@ -664,20 +650,31 @@ def netbox_get_changelogs(filters: dict):
     To find all deletions in the last 24 hours:
     {"action": "delete", "time_after": "2023-01-01T00:00:00Z"}
 
+    The result is a paginated response dict with the following structure:
+    - count: Total number of changelog entries matching the query
+             ALWAYS REFER TO THIS FIELD FOR THE TOTAL NUMBER OF CHANGELOG ENTRIES MATCHING THE QUERY
+    - next: URL to next page (or null if no more pages)
+            ALWAYS REFER TO THIS FIELD FOR THE NEXT PAGE OF RESULTS
+    - previous: URL to previous page (or null if on first page)
+                ALWAYS REFER TO THIS FIELD FOR THE PREVIOUS PAGE OF RESULTS
+    - results: Array of changelog entries for this page
+               ALWAYS REFER TO THIS FIELD FOR THE CHANGELOG ENTRIES ON THIS PAGE
+
     Each changelog entry contains:
     - id: The unique identifier of the changelog entry
     - user: The user who made the change
     - user_name: The username of the user who made the change
     - request_id: The unique identifier of the request that made the change
-    - action: The type of action performed (created, updated, deleted)
+    - action: The type of action performed (create, update, delete)
     - changed_object_type: The type of object that was changed
     - changed_object_id: The ID of the object that was changed
     - object_repr: String representation of the changed object
-    - object_data: The object's data after the change (null for deletions)
-    - object_data_v2: Enhanced data representation
     - prechange_data: The object's data before the change (null for creations)
     - postchange_data: The object's data after the change (null for deletions)
     - time: The timestamp when the change was made
+
+    Args:
+        filters: dict of filters to apply to the API call based on the NetBox API filtering options
     """
     validate_filters(filters)
     endpoint = "core/object-changes"
@@ -794,16 +791,6 @@ def netbox_get_available_prefixes(
     under the parent are not subtracted, so check ipam.ipaddress and ipam.iprange
     (e.g. with the "parent" filter) before treating a candidate as empty.
 
-    Args:
-        parent_id: ID of the parent prefix (ipam.prefix)
-        prefix_length: Optional mask length (e.g. 26). When set, free blocks too small
-                       are dropped and the rest are split into candidates of this size.
-                       When omitted, free blocks are returned as NetBox reports them
-                       (maximal blocks, e.g. 10.0.4.0/22).
-        vrf_id: Optional VRF check. Pass a VRF ID, or "global" for the global table.
-                The call fails if the parent prefix is in a different VRF.
-        limit: Max number of items returned (default 5, max 100)
-
     VRF handling: free space is computed only against child prefixes in the same VRF as
     the parent prefix. The same CIDR often exists globally and in VRFs, so look up the
     parent ID with its VRF and pass vrf_id to avoid answering for the wrong routing table:
@@ -816,9 +803,18 @@ def netbox_get_available_prefixes(
         prefixes = netbox_get_objects("ipam.prefix", {"prefix": "10.0.0.0/16", "vrf_id": "null"}, fields=["id"])
         netbox_get_available_prefixes(parent_id=prefixes["results"][0]["id"], vrf_id="global", prefix_length=26)
 
-    Returns:
-        List of {"family", "prefix", "vrf"} items. An empty list means there is no
-        free space of that size.
+    Returns a list of {"family", "prefix", "vrf"} items. An empty list means there is no
+    free space of that size.
+
+    Args:
+        parent_id: ID of the parent prefix (ipam.prefix)
+        prefix_length: Optional mask length (e.g. 26). When set, free blocks too small
+                       are dropped and the rest are split into candidates of this size.
+                       When omitted, free blocks are returned as NetBox reports them
+                       (maximal blocks, e.g. 10.0.4.0/22).
+        vrf_id: Optional VRF check. Pass a VRF ID, or "global" for the global table.
+                The call fails if the parent prefix is in a different VRF.
+        limit: Max number of items returned (default 5, max 100)
     """
     endpoint, fallback = _get_endpoint_info("ipam.prefix")
     client = get_netbox_client()
