@@ -631,23 +631,23 @@ def netbox_get_changelogs(filters: dict):
     Filtering options include:
     - user_id: Filter by user ID who made the change
     - user: Filter by username who made the change
-    - changed_object_type_id: Filter by numeric ContentType ID (e.g., 21 for dcim.device)
+    - changed_object_type_id: Filter by numeric ContentType ID (use the ID from your NetBox instance)
                               Note: This expects a numeric ID, not an object type string
     - changed_object_id: Filter by ID of the changed object
     - object_repr: Filter by object representation (usually contains object name)
     - action: Filter by action type (create, update, delete)
     - time_before: Filter for changes made before a given time (ISO 8601 format)
     - time_after: Filter for changes made after a given time (ISO 8601 format)
-    - q: Search term to filter by object representation
+    - q: Case-insensitive search of the username and object representation, and of the change message on versions that record one
 
     Example filters:
-    To find all changes made to a specific object by ID:
+    To find changes with a given object ID across object types:
     {"changed_object_id": 123}
 
-    To find changes by object name pattern:
+    To find changes by exact object representation:
     {"object_repr": "router-01"}
 
-    To find all deletions in the last 24 hours:
+    To find deletions since a given UTC timestamp:
     {"action": "delete", "time_after": "2023-01-01T00:00:00Z"}
 
     The result is a paginated response dict with the following structure:
@@ -660,15 +660,15 @@ def netbox_get_changelogs(filters: dict):
     - results: Array of changelog entries for this page
                ALWAYS REFER TO THIS FIELD FOR THE CHANGELOG ENTRIES ON THIS PAGE
 
-    Each changelog entry contains:
+    Common changelog response fields include:
     - id: The unique identifier of the changelog entry
     - user: The user who made the change
     - user_name: The username of the user who made the change
     - request_id: The unique identifier of the request that made the change
-    - action: The type of action performed (create, update, delete)
+    - action: An object with `value` (`create`, `update` or `delete`) and a display `label`
     - changed_object_type: The type of object that was changed
     - changed_object_id: The ID of the object that was changed
-    - object_repr: String representation of the changed object
+    - object_repr: On versions that expose it, the string representation of the changed object
     - prechange_data: The object's data before the change (null for creations)
     - postchange_data: The object's data after the change (null for deletions)
     - time: The timestamp when the change was made

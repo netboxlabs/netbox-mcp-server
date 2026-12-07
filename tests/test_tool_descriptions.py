@@ -33,11 +33,13 @@ def test_changelog_description_keeps_filter_guidance():
     description = _description("netbox_get_changelogs")
 
     assert "Filtering options include:" in description
-    assert "Each changelog entry contains:" in description
+    assert "Common changelog response fields include:" in description
     # NetBox only accepts these values; "created"/"updated"/"deleted" return HTTP 400
     assert "action: Filter by action type (create, update, delete)" in description
     assert "created, updated, deleted" not in description
+    # Neither field is in the ObjectChange REST serializer (NetBox 4.2 through 4.7)
     assert "object_data:" not in description
+    assert "object_data_v2:" not in description
 
 
 def test_available_prefixes_description_keeps_vrf_guidance():
