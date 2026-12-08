@@ -871,6 +871,30 @@ def netbox_get_available_prefixes(
     return results
 
 
+def netbox_update_object(
+    object_type: str, object_id: int, delta: Annotated[dict[str, Any], Field(min_length=1)]
+) -> dict:
+    """
+    Update fields of an existing NetBox object.
+
+    Args:
+        object_type: String representing the NetBox object type (e.g. "dcim.device", "ipam.ipaddress")
+        object_id: The numeric ID of the object to update
+        delta: A dict of the fields to change and their new values, sent as is as the body of
+               PATCH /api/<endpoint>/<id>/ (e.g. {"status": "decommissioning"}).
+               However, NetBox ignores fields that the endpoint does not define.
+
+    Returns:
+        The updated object dict
+    """
+    if object_type not in NETBOX_OBJECT_TYPES:
+        valid_types = "\n".join(f"- {t}" for t in sorted(NETBOX_OBJECT_TYPES.keys()))
+        raise ValueError(f"Invalid object_type. Must be one of:\n{valid_types}")
+
+    endpoint, _ = _get_endpoint_info(object_type)
+    return get_netbox_client().update(endpoint, object_id, delta)
+
+
 def _get_endpoint_info(object_type: str) -> tuple[str, str | None]:
     """
     Returns (endpoint, fallback_endpoint) for the given object type.
