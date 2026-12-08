@@ -118,6 +118,15 @@ def parse_cli_args() -> dict[str, Any]:
         help="Auto-discover plugin object types from NetBox at startup",
     )
 
+    # Write settings
+    parser.add_argument(
+        "--enable-write-tools",
+        action="store_true",
+        default=None,
+        dest="enable_write_tools",
+        help="Register tools that change NetBox data (each write asks the user first)",
+    )
+
     # Observability settings
     parser.add_argument(
         "--log-level",
@@ -149,6 +158,8 @@ def parse_cli_args() -> dict[str, Any]:
         overlay["verify_ssl"] = args.verify_ssl
     if args.enable_plugin_discovery is not None:
         overlay["enable_plugin_discovery"] = args.enable_plugin_discovery
+    if args.enable_write_tools is not None:
+        overlay["enable_write_tools"] = args.enable_write_tools
     if args.log_level is not None:
         overlay["log_level"] = args.log_level
 

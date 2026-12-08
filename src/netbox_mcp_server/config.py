@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     enable_plugin_discovery: bool = False
     """Whether to auto-discover plugin object types from NetBox at startup"""
 
+    # ===== Write Settings =====
+    enable_write_tools: bool = False
+    """Whether to register tools that change NetBox data (each write asks the user first)"""
+
     # ===== Security Settings =====
     verify_ssl: bool = True
     """Whether to verify SSL certificates when connecting to NetBox"""
@@ -205,6 +209,7 @@ class Settings(BaseSettings):
             "transport": self.transport,
             "verify_ssl": self.verify_ssl,
             "enable_plugin_discovery": self.enable_plugin_discovery,
+            "enable_write_tools": self.enable_write_tools,
             "log_level": self.log_level,
         }
         if self.transport == "http":
