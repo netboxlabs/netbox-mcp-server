@@ -12,9 +12,15 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlparse, urlsplit
 
 import httpx2
-from fastmcp import FastMCP
+from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.elicitation import (
+    AcceptedElicitation,
+    CancelledElicitation,
+    DeclinedElicitation,
+)
 from pydantic import Field, SecretStr
 from starlette.authentication import AuthenticationError
 from starlette.middleware import Middleware
@@ -871,11 +877,16 @@ def netbox_get_available_prefixes(
     return results
 
 
-def netbox_update_object(
-    object_type: str, object_id: int, delta: Annotated[dict[str, Any], Field(min_length=1)]
+async def netbox_update_object(
+    object_type: str,
+    object_id: int,
+    delta: Annotated[dict[str, Any], Field(min_length=1)],
+    ctx: Context,
 ) -> dict:
     """
-    Update fields of an existing NetBox object.
+    Update fields of an existing NetBox object. Writes only if the user approves.
+
+    On clients without elicitation support, it returns an error without writing.
 
     Args:
         object_type: String representing the NetBox object type (e.g. "dcim.device", "ipam.ipaddress")
@@ -892,7 +903,19 @@ def netbox_update_object(
         raise ValueError(f"Invalid object_type. Must be one of:\n{valid_types}")
 
     endpoint, _ = _get_endpoint_info(object_type)
-    return get_netbox_client().update(endpoint, object_id, delta)
+
+    approval = await ctx.elicit(
+        f"Update {object_type} #{object_id} with: {delta}", response_type=bool
+    )
+    match approval:
+        case AcceptedElicitation(data=False):
+            raise ToolError("The user answered no to the update")
+        case DeclinedElicitation():
+            raise ToolError("The user declined the update")
+        case CancelledElicitation():
+            raise ToolError("The user cancelled the update")
+
+    return await asyncio.to_thread(get_netbox_client().update, endpoint, object_id, delta)
 
 
 def _get_endpoint_info(object_type: str) -> tuple[str, str | None]:
