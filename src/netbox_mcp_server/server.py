@@ -1,8 +1,10 @@
 import argparse
 import asyncio
+import difflib
 import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import re
 import sys
@@ -903,10 +905,20 @@ async def netbox_update_object(
         raise ValueError(f"Invalid object_type. Must be one of:\n{valid_types}")
 
     endpoint, _ = _get_endpoint_info(object_type)
+    client = get_netbox_client()
 
-    approval = await ctx.elicit(
-        f"Update {object_type} #{object_id} with: {delta}", response_type=bool
+    current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
+    requested_object = {**current_object, **delta}
+    diff = difflib.unified_diff(
+        json.dumps(current_object, indent=2, sort_keys=True, ensure_ascii=False).splitlines(),
+        json.dumps(requested_object, indent=2, sort_keys=True, ensure_ascii=False).splitlines(),
+        fromfile="current",
+        tofile="requested",
+        lineterm="",
     )
+    object_type_name = NETBOX_OBJECT_TYPES[object_type]["name"]
+    header = f'Update {object_type_name} "{current_object["display"]}" (ID {object_id}):'
+    approval = await ctx.elicit("\n".join([header, *diff]), response_type=bool)
     match approval:
         case AcceptedElicitation(data=False):
             raise ToolError("The user answered no to the update")
@@ -915,7 +927,7 @@ async def netbox_update_object(
         case CancelledElicitation():
             raise ToolError("The user cancelled the update")
 
-    return await asyncio.to_thread(get_netbox_client().update, endpoint, object_id, delta)
+    return await asyncio.to_thread(client.update, endpoint, object_id, delta)
 
 
 def _get_endpoint_info(object_type: str) -> tuple[str, str | None]:
