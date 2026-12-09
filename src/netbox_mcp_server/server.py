@@ -1127,6 +1127,10 @@ def main() -> None:
             asyncio.run(_update_tool_descriptions())
 
     if settings.enable_write_tools:
+        logger.warning(
+            "Write tools are enabled. netbox_update_object can change NetBox data "
+            "after the user approves each change."
+        )
         mcp.enable(tags={"write"})
 
     try:
