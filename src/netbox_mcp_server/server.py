@@ -924,40 +924,72 @@ async def netbox_update_object(
     client = get_netbox_client()
 
     current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
+    approved_object = None
+    while current_object != approved_object:
+        message = update_diff(object_type, current_object, delta)
+
+        # On MCP 2026-07-28, the user has answered this request only if the request state holds
+        # the object shown in it.
+        if (
+            request_context.protocol_version in MODERN_PROTOCOL_VERSIONS
+            and ctx.request_state != json.dumps(current_object)
+        ):
+            return mcp_types.InputRequiredResult(
+                request_state=json.dumps(current_object),
+                input_requests={
+                    "approval": mcp_types.ElicitRequest(
+                        params=mcp_types.ElicitRequestFormParams(
+                            message=message,
+                            requested_schema=parse_elicit_response_type(bool).schema,
+                        ),
+                    )
+                },
+            )
+
+        approval_response = await _elicit(ctx, request_context.protocol_version, message)
+        match approval_response:
+            case AcceptedElicitation(data=False):
+                raise ToolError("The user answered no to the update")
+            case DeclinedElicitation():
+                raise ToolError("The user declined the update")
+            case CancelledElicitation():
+                raise ToolError("The user cancelled the update")
+
+        approved_object = current_object
+        current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
+
+    return await asyncio.to_thread(client.update, endpoint, object_id, delta)
+
+
+def update_diff(object_type: str, current_object: dict, delta: dict) -> str:
+    """
+    Make a diff of a NetBox object before and after an update, for the user to review.
+
+    Args:
+        object_type: The NetBox object type of the object (e.g. "dcim.device")
+        current_object: The object as it is in NetBox
+        delta: New values for the fields to update
+
+    Returns:
+        A header naming the object, followed by a unified diff of the object as JSON
+    """
+
+    def dumper(value: Any) -> str:
+        return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
+
     requested_object = {**current_object, **delta}
     diff = difflib.unified_diff(
-        json.dumps(current_object, indent=2, sort_keys=True, ensure_ascii=False).splitlines(),
-        json.dumps(requested_object, indent=2, sort_keys=True, ensure_ascii=False).splitlines(),
+        # JSON separates lines only with "\n". splitlines() would also split a value at a
+        # character such as U+2028, which JSON allows in a string as it is.
+        dumper(current_object).split("\n"),
+        dumper(requested_object).split("\n"),
         fromfile="current",
         tofile="requested",
         lineterm="",
     )
     object_type_name = NETBOX_OBJECT_TYPES[object_type]["name"]
-    header = f'Update {object_type_name} "{current_object["display"]}" (ID {object_id}):'
-    message = "\n".join([header, *diff])
-
-    if request_context.protocol_version in MODERN_PROTOCOL_VERSIONS and ctx.input_responses is None:
-        return mcp_types.InputRequiredResult(
-            input_requests={
-                "approval": mcp_types.ElicitRequest(
-                    params=mcp_types.ElicitRequestFormParams(
-                        message=message,
-                        requested_schema=parse_elicit_response_type(bool).schema,
-                    ),
-                )
-            },
-        )
-
-    approval_response = await _elicit(ctx, request_context.protocol_version, message)
-    match approval_response:
-        case AcceptedElicitation(data=False):
-            raise ToolError("The user answered no to the update")
-        case DeclinedElicitation():
-            raise ToolError("The user declined the update")
-        case CancelledElicitation():
-            raise ToolError("The user cancelled the update")
-
-    return await asyncio.to_thread(client.update, endpoint, object_id, delta)
+    header = f"Update {object_type_name} {dumper(current_object['display'])} (ID {current_object['id']}):"
+    return "\n".join([header, *diff])
 
 
 async def _elicit(
