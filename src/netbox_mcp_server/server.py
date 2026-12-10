@@ -368,6 +368,7 @@ DEFAULT_SEARCH_TYPES = [
 ]
 
 mcp = FastMCP("NetBox")
+mcp.disable(tags={"write"})
 netbox: NetBoxRestClient | None = None
 token_passthrough = False
 
@@ -879,6 +880,7 @@ def netbox_get_available_prefixes(
     return results
 
 
+@mcp.tool(tags={"write"})
 async def netbox_update_object(
     object_type: str,
     object_id: int,
@@ -1120,6 +1122,9 @@ def main() -> None:
         if plugin_types:
             NETBOX_OBJECT_TYPES.update(plugin_types)
             asyncio.run(_update_tool_descriptions())
+
+    if settings.enable_write_tools:
+        mcp.enable(tags={"write"})
 
     try:
         if settings.transport == "stdio":
