@@ -383,3 +383,27 @@ async def test_does_not_write_when_an_accepted_answer_has_an_invalid_value(
 
     assert tool_result.is_error is True
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_does_not_write_when_the_client_does_not_support_elicitation(
+    netbox: NetBoxFake, mode: str
+):
+    """When the client does not declare elicitation, the tool does not write."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    # A client without an elicitation handler does not declare the elicitation capability.
+    async with Client(server.mcp, mode=mode, elicitation_handler=None) as client:
+        tool_result = await client.call_tool(
+            "netbox_update_object",
+            {
+                "object_type": "dcim.device",
+                "object_id": old_device["id"],
+                "delta": {"description": "Spare"},
+            },
+            raise_on_error=False,
+        )
+
+    assert tool_result.is_error is True
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
