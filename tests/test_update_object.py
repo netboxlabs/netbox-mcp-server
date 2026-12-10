@@ -249,3 +249,23 @@ async def test_rejects_an_invalid_object_type(mcp_client: Client, netbox: NetBox
 
     assert tool_result.is_error is True
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+async def test_rejects_an_object_id_that_does_not_exist(mcp_client: Client, netbox: NetBoxFake):
+    """When no object has the given ID, the tool returns an error."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    tool_result = await mcp_client.call_tool(
+        "netbox_update_object",
+        {
+            "object_type": "dcim.device",
+            # NetBox has no device with this ID.
+            "object_id": 99,
+            "delta": {"description": "Spare"},
+        },
+        raise_on_error=False,
+    )
+
+    assert tool_result.is_error is True
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
