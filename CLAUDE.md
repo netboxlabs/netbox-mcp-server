@@ -2,7 +2,7 @@
 
 ## Core Concept
 
-A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server that enables LLMs to interact with NetBox infrastructure data. Built with FastMCP and designed for use by NetBox operators.
+A [Model Context Protocol](https://modelcontextprotocol.io/) server, read-only by default, that enables LLMs to interact with NetBox infrastructure data. Built with FastMCP and designed for use by NetBox operators.
 
 **Your role**: Help contributors design and implement features within the project's stated scope (see [CONTRIBUTING.md](CONTRIBUTING.md)). Challenge proposals that fall outside scope before implementation begins, not after. Ask clarifying questions and challenge assumptions when needed.
 
@@ -143,7 +143,7 @@ def get_stuff(t, f):
 ### Architecture Patterns
 
 - **Abstraction layer**: `NetBoxClientBase` defines interface for future ORM implementation
-- **Read-only by design**: Only GET operations exposed; no create/update/delete tools
+- **Read-only by default**: Write tools are disabled unless `ENABLE_WRITE_TOOLS` is set, and each write needs the user's approval
 - **Per-request client**: Tools call `get_netbox_client()`, never the global `netbox`, so token passthrough uses the caller's token
 - **Environment-based config**: All secrets via environment variables, never hardcoded
 - **Explicit object mapping**: `NETBOX_OBJECT_TYPES` dictionary maintains allowed types
@@ -182,13 +182,14 @@ See `NETBOX_OBJECT_TYPES` in `server.py` for complete list.
 ## Environment Variables
 
 - `NETBOX_URL`: Base URL of NetBox instance (e.g., `https://netbox.example.com/`)
-- `NETBOX_TOKEN`: Read-only API token with appropriate permissions (unset when `TOKEN_PASSTHROUGH` is on)
+- `NETBOX_TOKEN`: API token with appropriate permissions, read-only unless write tools are enabled (unset when `TOKEN_PASSTHROUGH` is on)
 - `TOKEN_PASSTHROUGH`: HTTP only; use each client's own NetBox token so NetBox applies per-user permissions
+- `ENABLE_WRITE_TOOLS`: Enable the write tools (default: off); each write needs the user's approval
 - `LOG_LEVEL`: Logging verbosity (default: `INFO`, options: `DEBUG`, `WARNING`, `ERROR`)
 
 ## Security Considerations
 
-- **Read-only tokens**: Always use read-only API tokens with minimal required permissions
+- **Read-only tokens**: Use read-only API tokens with minimal required permissions unless write tools are enabled
 - **No credential storage**: Tokens passed via environment, never stored or logged
 - **SSL verification**: Enabled by default in REST client
 - **No plugin support**: Deliberately excludes plugin object types to limit attack surface
@@ -312,13 +313,13 @@ The pytest suite in `tests/` does not need a running NetBox instance; NetBox API
 
 - Exposes core NetBox functionality not currently accessible
 - Has clear use case for LLM-driven queries
-- Maintains read-only contract
+- Keeps the server read-only by default
 - Follows existing tool patterns
 
 ❌ **Don't add if**:
 
 - Duplicates existing tool functionality
-- Requires write operations
+- Requires write operations without maintainer approval
 - Only benefits niche use cases
 - Adds complexity without clear value
 

@@ -1,4 +1,4 @@
-"""NetBox MCP Server - Read-only MCP server for NetBox infrastructure data."""
+"""NetBox MCP Server - MCP server for NetBox infrastructure data, read-only by default."""
 
 __version__ = "1.6.0"  # Auto-managed by semantic-release
 
