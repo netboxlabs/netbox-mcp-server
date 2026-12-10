@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlparse, urlsplit
 
 import httpx2
+import mcp_types
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
@@ -22,7 +23,10 @@ from fastmcp.server.elicitation import (
     AcceptedElicitation,
     CancelledElicitation,
     DeclinedElicitation,
+    handle_elicit_accept,
+    parse_elicit_response_type,
 )
+from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, MODERN_PROTOCOL_VERSIONS
 from pydantic import Field, SecretStr
 from starlette.authentication import AuthenticationError
 from starlette.middleware import Middleware
@@ -889,7 +893,7 @@ async def netbox_update_object(
     object_id: int,
     delta: Annotated[dict[str, Any], Field(min_length=1)],
     ctx: Context,
-) -> dict:
+) -> dict | mcp_types.InputRequiredResult:
     """
     Update fields of an existing NetBox object. Writes only if the user approves.
 
@@ -908,6 +912,13 @@ async def netbox_update_object(
     if object_type not in NETBOX_OBJECT_TYPES:
         valid_types = "\n".join(f"- {t}" for t in sorted(NETBOX_OBJECT_TYPES.keys()))
         raise ValueError(f"Invalid object_type. Must be one of:\n{valid_types}")
+    request_context = ctx.request_context
+    if request_context is None:
+        raise ToolError("No MCP request to ask the user through")
+    if not ctx.session.check_client_capability(
+        mcp_types.ClientCapabilities(elicitation=mcp_types.ElicitationCapability())
+    ):
+        raise ToolError("The client does not support elicitation")
 
     endpoint, _ = _get_endpoint_info(object_type)
     client = get_netbox_client()
@@ -923,8 +934,22 @@ async def netbox_update_object(
     )
     object_type_name = NETBOX_OBJECT_TYPES[object_type]["name"]
     header = f'Update {object_type_name} "{current_object["display"]}" (ID {object_id}):'
-    approval = await ctx.elicit("\n".join([header, *diff]), response_type=bool)
-    match approval:
+    message = "\n".join([header, *diff])
+
+    if request_context.protocol_version in MODERN_PROTOCOL_VERSIONS and ctx.input_responses is None:
+        return mcp_types.InputRequiredResult(
+            input_requests={
+                "approval": mcp_types.ElicitRequest(
+                    params=mcp_types.ElicitRequestFormParams(
+                        message=message,
+                        requested_schema=parse_elicit_response_type(bool).schema,
+                    ),
+                )
+            },
+        )
+
+    approval_response = await _elicit(ctx, request_context.protocol_version, message)
+    match approval_response:
         case AcceptedElicitation(data=False):
             raise ToolError("The user answered no to the update")
         case DeclinedElicitation():
@@ -933,6 +958,45 @@ async def netbox_update_object(
             raise ToolError("The user cancelled the update")
 
     return await asyncio.to_thread(client.update, endpoint, object_id, delta)
+
+
+async def _elicit(
+    ctx: Context, protocol_version: str, message: str
+) -> AcceptedElicitation[bool] | DeclinedElicitation | CancelledElicitation:
+    """
+    Elicit the user's approval.
+
+    On MCP 2026-07-28, the tool must first send the request in an InputRequiredResult.
+
+    Args:
+        ctx: The context of the tool call
+        protocol_version: The MCP protocol version of the connection
+        message: The message that asks the user for approval
+
+    Returns:
+        The user's response to the approval request, as ctx.elicit returns it
+
+    Raises:
+        ToolError: If the response is not valid, or the protocol version is not supported
+    """
+    if protocol_version in HANDSHAKE_PROTOCOL_VERSIONS:
+        return await ctx.elicit(message, response_type=bool)
+    if protocol_version not in MODERN_PROTOCOL_VERSIONS:
+        raise ToolError("This MCP protocol version is not supported")
+
+    match ctx.input_responses:
+        case {"approval": mcp_types.ElicitResult(action="accept", content=content)}:
+            # Raises unless the content follows the requested schema:
+            # {"type": "object", "properties": {"value": {"type": "boolean"}}, "required": ["value"]}
+            # As in ctx.elicit, a value that reads as yes or no (such as "yes", "no", 1 or 0)
+            # also counts as a boolean.
+            return handle_elicit_accept(parse_elicit_response_type(bool), content)
+        case {"approval": mcp_types.ElicitResult(action="decline")}:
+            return DeclinedElicitation()
+        case {"approval": mcp_types.ElicitResult(action="cancel")}:
+            return CancelledElicitation()
+        case _:
+            raise ToolError("The client sent no valid response to the approval request")
 
 
 def _get_endpoint_info(object_type: str) -> tuple[str, str | None]:
