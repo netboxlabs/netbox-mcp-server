@@ -1,7 +1,6 @@
 """Tests for MCP tool annotations."""
 
 import asyncio
-from collections.abc import Iterator
 
 import pytest
 
@@ -16,14 +15,6 @@ def test_default_tools_declare_read_only_hint():
     for tool in tools:
         assert tool.annotations is not None, tool.name
         assert tool.annotations.read_only_hint is True, tool.name
-
-
-@pytest.fixture
-def write_tools_enabled() -> Iterator[None]:
-    """Enable the write tools for one test, then hide them again as by default."""
-    mcp.enable(tags={"write"})
-    yield
-    mcp.disable(tags={"write"})
 
 
 @pytest.mark.usefixtures("write_tools_enabled")
