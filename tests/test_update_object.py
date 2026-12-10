@@ -310,3 +310,37 @@ async def test_does_not_write_when_the_arguments_sent_with_the_answer_differ_fro
 
     assert rejection.value.code == mcp_types.INVALID_PARAMS
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+@pytest.mark.parametrize("mcp_client", ["2026-07-28"], indirect=True)
+async def test_does_not_write_when_the_answer_comes_without_the_request_state(
+    mcp_client: Client, netbox: NetBoxFake
+):
+    """On MCP 2026-07-28, an approval without the request state the tool sent does not count."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    arguments = {
+        "object_type": "dcim.device",
+        "object_id": old_device["id"],
+        "delta": {"description": "Spare"},
+    }
+    input_required = await mcp_client.session.call_tool(
+        "netbox_update_object", arguments, allow_input_required=True
+    )
+    assert isinstance(input_required, mcp_types.InputRequiredResult)
+
+    tool_result = await mcp_client.session.call_tool(
+        "netbox_update_object",
+        arguments,
+        input_responses={
+            "approval": mcp_types.ElicitResult(action="accept", content={"value": True})
+        },
+        # `input_required.request_state` is the evidence that these arguments are the ones the
+        # user approved. Without that evidence, the tool asks again instead of writing.
+        request_state=None,
+        allow_input_required=True,
+    )
+
+    assert isinstance(tool_result, mcp_types.InputRequiredResult)
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
