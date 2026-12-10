@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastmcp import Client
+from fastmcp.client.elicitation import ElicitResult
 
 from netbox_mcp_server import server
 
@@ -126,3 +127,45 @@ async def test_writes_when_the_user_approves(
     expected_device = {**old_device, **delta}
     assert netbox.objects["dcim/devices", old_device["id"]] == expected_device
     assert tool_result.data == expected_device
+
+
+# MCP defines three actions for the user's answer:
+# - `"accept"`: the user submitted a reply
+# - `"decline"`: the user explicitly declined the request
+# - `"cancel"`: the user dismissed the request without making a choice
+# A FastMCP elicitation handler returns the user's reply (here `True` or `False`) for
+# `"accept"`, and `ElicitResult(action="decline")` or `ElicitResult(action="cancel")` for the
+# other two. This test checks each way the user can refuse.
+# https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation (Response Actions)
+# https://gofastmcp.com/clients/elicitation (Response Actions)
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # The user answers no.
+        False,
+        # The user declines.
+        ElicitResult(action="decline"),
+        # The user dismisses the request without choosing.
+        ElicitResult(action="cancel"),
+    ],
+    ids=["no", "decline", "cancel"],
+)
+async def test_does_not_write_when_the_user_does_not_approve(
+    mcp_client: Client, user: UserSpy, netbox: NetBoxFake, answer: bool | ElicitResult
+):
+    """When the user does not approve, the tool does not change the object."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    # The user will not approve the change.
+    user.answer = answer
+
+    delta = {"description": "Spare"}
+    tool_result = await mcp_client.call_tool(
+        "netbox_update_object",
+        {"object_type": "dcim.device", "object_id": old_device["id"], "delta": delta},
+        raise_on_error=False,
+    )
+
+    assert tool_result.is_error is True
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
