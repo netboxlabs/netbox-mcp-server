@@ -1,30 +1,68 @@
 """Tests for the netbox_update_object tool."""
 
 from collections.abc import AsyncIterator
+from enum import Enum
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import Mock
 
+import httpx2
 import pytest
 from fastmcp import Client
 from fastmcp.client.elicitation import ElicitResult
+from fastmcp.exceptions import ToolError
 
 from netbox_mcp_server import server
 
 pytestmark = pytest.mark.usefixtures("write_tools_enabled")
 
 
-class NetBoxFake:
-    """A NetBox that keeps objects in memory and applies updates to them."""
+class NetBoxPermission(Enum):
+    """The actions a NetBox permission allows on objects, as far as these tests need."""
 
-    def __init__(self) -> None:
+    VIEW = "view"
+    CHANGE = "change"
+
+
+class NetBoxFake:
+    """A NetBox that keeps objects in memory and checks permissions the way NetBox does."""
+
+    def __init__(
+        self,
+        permissions: frozenset[NetBoxPermission] = frozenset(
+            {NetBoxPermission.VIEW, NetBoxPermission.CHANGE}
+        ),
+    ) -> None:
         self.objects: dict[tuple[str, int], dict] = {}
+        self.permissions = permissions
 
     def get(self, endpoint: str, id: int) -> dict:
-        return self.objects[endpoint, id]
+        if NetBoxPermission.VIEW not in self.permissions:
+            status = HTTPStatus.FORBIDDEN
+        elif (endpoint, id) not in self.objects:
+            status = HTTPStatus.NOT_FOUND
+        else:
+            status = HTTPStatus.OK
+        request = httpx2.Request("GET", f"https://netbox.example.com/api/{endpoint}/{id}/")
+        response = httpx2.Response(status, json=self.objects.get((endpoint, id)), request=request)
+        response.raise_for_status()
+        return response.json()
 
     def update(self, endpoint: str, id: int, data: dict) -> dict:
-        self.objects[endpoint, id] = {**self.objects[endpoint, id], **data}
-        return self.objects[endpoint, id]
+        if NetBoxPermission.CHANGE not in self.permissions:
+            status = HTTPStatus.FORBIDDEN
+            body = {"detail": "You do not have permission to perform this action."}
+        elif (endpoint, id) not in self.objects:
+            status = HTTPStatus.NOT_FOUND
+            body = None
+        else:
+            self.objects[endpoint, id] = {**self.objects[endpoint, id], **data}
+            status = HTTPStatus.OK
+            body = self.objects[endpoint, id]
+        request = httpx2.Request("PATCH", f"https://netbox.example.com/api/{endpoint}/{id}/")
+        response = httpx2.Response(status, json=body, request=request)
+        response.raise_for_status()
+        return response.json()
 
 
 class UserSpy:
@@ -168,4 +206,26 @@ async def test_does_not_write_when_the_user_does_not_approve(
     )
 
     assert tool_result.is_error is True
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+async def test_returns_an_error_when_netbox_denies_the_change(
+    mcp_client: Client, user: UserSpy, netbox: NetBoxFake
+):
+    """When NetBox denies permission to change the object, the tool returns NetBox's reason."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+    # The NetBox token may view objects but not change them.
+    netbox.permissions = frozenset({NetBoxPermission.VIEW})
+
+    # The user will approve the change.
+    user.answer = True
+
+    delta = {"description": "Spare"}
+    with pytest.raises(ToolError, match="You do not have permission to perform this action"):
+        await mcp_client.call_tool(
+            "netbox_update_object",
+            {"object_type": "dcim.device", "object_id": old_device["id"], "delta": delta},
+        )
+
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
