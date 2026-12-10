@@ -7,10 +7,12 @@ from typing import Any
 from unittest.mock import Mock
 
 import httpx2
+import mcp_types
 import pytest
 from fastmcp import Client
 from fastmcp.client.elicitation import ElicitResult
 from fastmcp.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
 
 from netbox_mcp_server import server
 
@@ -268,4 +270,43 @@ async def test_rejects_an_object_id_that_does_not_exist(mcp_client: Client, netb
     )
 
     assert tool_result.is_error is True
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+@pytest.mark.parametrize("mcp_client", ["2026-07-28"], indirect=True)
+async def test_does_not_write_when_the_arguments_sent_with_the_answer_differ_from_the_asked_ones(
+    mcp_client: Client, netbox: NetBoxFake
+):
+    """On MCP 2026-07-28, an approval only counts for the arguments the user was asked about."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    approved_arguments = {
+        "object_type": "dcim.device",
+        "object_id": old_device["id"],
+        "delta": {"description": "Spare"},
+    }
+    input_required = await mcp_client.session.call_tool(
+        "netbox_update_object", approved_arguments, allow_input_required=True
+    )
+    assert isinstance(input_required, mcp_types.InputRequiredResult)
+
+    changed_arguments = {
+        "object_type": "dcim.device",
+        "object_id": old_device["id"],
+        # The user approved "Spare", not "Retired".
+        "delta": {"description": "Retired"},
+    }
+    with pytest.raises(MCPError) as rejection:
+        await mcp_client.session.call_tool(
+            "netbox_update_object",
+            changed_arguments,
+            input_responses={
+                "approval": mcp_types.ElicitResult(action="accept", content={"value": True})
+            },
+            request_state=input_required.request_state,
+            allow_input_required=True,
+        )
+
+    assert rejection.value.code == mcp_types.INVALID_PARAMS
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
