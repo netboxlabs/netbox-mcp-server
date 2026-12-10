@@ -5,8 +5,8 @@ import asyncio
 from netbox_mcp_server.server import mcp
 
 
-def test_all_tools_declare_read_only_hint():
-    """Each tool must declare readOnlyHint, because the server is read-only."""
+def test_default_tools_declare_read_only_hint():
+    """Each tool registered by default must declare readOnlyHint, because it only reads."""
     tools = asyncio.run(mcp.list_tools())
 
     assert tools
