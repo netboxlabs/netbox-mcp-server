@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "netbox-mcp-server"
 version = "1.6.0"
-description = "A read-only MCP server for NetBox"
+description = "An MCP server for NetBox, read-only by default"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
