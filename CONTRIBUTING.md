@@ -6,10 +6,10 @@ Questions that don't need a code change are best asked in the `#ai` channel on [
 
 ## Project scope
 
-The NetBox MCP Server is a **simple, read-only MCP server for core NetBox objects**. It uses the NetBox REST API with static token authentication. The priorities are:
+The NetBox MCP Server is a **simple MCP server for core NetBox objects that is read-only by default**. It uses the NetBox REST API with static token authentication. The priorities are:
 
 - **Easy to get started.** Minimal configuration, minimal dependencies, runs locally in under a minute.
-- **Hard to misuse.** Read-only by design, no plugin surface, small attack surface.
+- **Hard to misuse.** Read-only by default, no plugin surface, small attack surface.
 - **Easy to fork.** Apache 2.0 licensed, small codebase, designed to be adapted.
 
 This project is maintained by a small team - scope is deliberately limited so it stays that way. We may decline feature proposals that fall outside the areas listed below, even if they're well-executed.
