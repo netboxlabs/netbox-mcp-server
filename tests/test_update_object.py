@@ -344,3 +344,42 @@ async def test_does_not_write_when_the_answer_comes_without_the_request_state(
 
     assert isinstance(tool_result, mcp_types.InputRequiredResult)
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        mcp_types.ElicitResult(action="accept"),
+        mcp_types.ElicitResult(action="accept", content={}),
+        mcp_types.ElicitResult(action="accept", content={"value": "maybe"}),
+        mcp_types.ElicitResult(action="accept", content={"value": 2}),
+    ],
+    ids=["no content", "no value", "a string that is not yes or no", "a number other than 0 or 1"],
+)
+@pytest.mark.parametrize("mcp_client", ["2026-07-28"], indirect=True)
+async def test_does_not_write_when_an_accepted_answer_has_an_invalid_value(
+    mcp_client: Client, netbox: NetBoxFake, answer: mcp_types.ElicitResult
+):
+    """On MCP 2026-07-28, the tool does not write when an accepted answer has an invalid value."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    arguments = {
+        "object_type": "dcim.device",
+        "object_id": old_device["id"],
+        "delta": {"description": "Spare"},
+    }
+    input_required = await mcp_client.session.call_tool(
+        "netbox_update_object", arguments, allow_input_required=True
+    )
+    assert isinstance(input_required, mcp_types.InputRequiredResult)
+
+    tool_result = await mcp_client.session.call_tool(
+        "netbox_update_object",
+        arguments,
+        input_responses={"approval": answer},
+        request_state=input_required.request_state,
+    )
+
+    assert tool_result.is_error is True
+    assert netbox.objects["dcim/devices", old_device["id"]] == old_device
