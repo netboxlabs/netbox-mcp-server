@@ -880,7 +880,10 @@ def netbox_get_available_prefixes(
     return results
 
 
-@mcp.tool(tags={"write"})
+@mcp.tool(
+    tags={"write"},
+    annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
+)
 async def netbox_update_object(
     object_type: str,
     object_id: int,
