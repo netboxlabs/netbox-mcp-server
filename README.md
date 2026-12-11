@@ -51,7 +51,7 @@ For chat, use cases, and general MCP discussion, join the NetBox community at [n
     pip install -e .
     ```
 
-3. Verify the server can run: `NETBOX_URL=https://netbox.example.com/ NETBOX_TOKEN=<your-api-token> uv run netbox-mcp-server` (from a clone), or the same with `uvx netbox-mcp-server` for the published package.
+3. Verify the server can run: `NETBOX_URL=https://netbox.example.com/ NETBOX_TOKEN=<your-api-token> uv run netbox-mcp-server` (from a clone). Use the same environment variables with `uvx netbox-mcp-server` if running via uvx, or with `netbox-mcp-server` if installed with pip.
 
 4. Add the MCP server to your LLM client. See below for some examples with Claude.
 
