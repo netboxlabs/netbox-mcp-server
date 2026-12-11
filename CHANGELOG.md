@@ -2,6 +2,31 @@
 
 <!-- version list -->
 
+## v1.6.0 (2026-12-11)
+
+### Bug Fixes
+
+- **config**: Reject extra header values with surrounding whitespace
+  ([#245](https://github.com/netboxlabs/netbox-mcp-server/pull/245),
+  [`c63c5df`](https://github.com/netboxlabs/netbox-mcp-server/commit/c63c5dfc98c70f20d242cac066fb51227fd63fef))
+
+### Chores
+
+- **deps**: Update astral-sh/setup-uv action to v10.4.2
+  ([#242](https://github.com/netboxlabs/netbox-mcp-server/pull/242),
+  [`d63de10`](https://github.com/netboxlabs/netbox-mcp-server/commit/d63de10f767b9fea97bd9777a1c8814954ab3f8a))
+
+- **deps**: Update python:3.15-alpine3.24 docker digest to 6d811cc
+  ([#241](https://github.com/netboxlabs/netbox-mcp-server/pull/241),
+  [`6d75dd9`](https://github.com/netboxlabs/netbox-mcp-server/commit/6d75dd9fcbec1c792e28a7ac35615bfaeb7c61e0))
+
+### Features
+
+- **client**: Add NETBOX_EXTRA_HEADERS for NetBox behind a gateway or tunnel
+  ([#245](https://github.com/netboxlabs/netbox-mcp-server/pull/245),
+  [`c63c5df`](https://github.com/netboxlabs/netbox-mcp-server/commit/c63c5dfc98c70f20d242cac066fb51227fd63fef))
+
+
 ## v1.5.1 (2026-12-07)
 
 ### Bug Fixes
