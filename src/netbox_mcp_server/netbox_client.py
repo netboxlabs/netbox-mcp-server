@@ -167,6 +167,7 @@ class NetBoxRestClient(NetBoxClientBase):
         token: str | None,
         verify_ssl: bool = True,
         session: httpx2.Client | None = None,
+        extra_headers: dict[str, str] | None = None,
     ):
         """
         Initialize the REST API client.
@@ -176,14 +177,19 @@ class NetBoxRestClient(NetBoxClientBase):
             token: API token for authentication, or None to send no credentials
             verify_ssl: Whether to verify SSL certificates
             session: Optional HTTP session to share with other clients (see with_token)
+            extra_headers: Optional extra headers sent with every request, for when
+                NetBox sits behind a gateway or tunnel (e.g. a ``Host`` override)
         """
         self.base_url = url.rstrip("/")
         self.api_url = f"{self.base_url}/api"
         self.token = token
         self.verify_ssl = verify_ssl
         self.session = session or httpx2.Client(verify=self.verify_ssl)
+        # Extra headers go on the shared session, so clients from with_token send
+        # them too. Listed first: they cannot replace the JSON headers.
         self.session.headers.update(
             {
+                **(extra_headers or {}),
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             }

@@ -24,6 +24,58 @@ def client():
 
 
 # ============================================================================
+# Extra Headers
+# ============================================================================
+
+
+def _client_with_extra_headers(
+    token: str | None, extra_headers: dict[str, str]
+) -> tuple[NetBoxRestClient, list[httpx2.Request]]:
+    """Return a client on a mock transport and the list its requests are recorded in."""
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json={})
+
+    client = NetBoxRestClient(
+        url="http://localhost:8444",
+        token=token,
+        session=httpx2.Client(transport=httpx2.MockTransport(handler)),
+        extra_headers=extra_headers,
+    )
+    return client, seen
+
+
+def test_extra_headers_are_sent_on_every_request():
+    """A Host override and a gateway header both reach NetBox, with the token."""
+    client, seen = _client_with_extra_headers(
+        "test-token", {"Host": "netbox.example.com", "X-Gateway-Key": "k"}
+    )
+    client.get("status")
+    headers = seen[0].headers
+    assert headers["host"] == "netbox.example.com"
+    assert headers["x-gateway-key"] == "k"
+    assert headers["authorization"] == "Token test-token"
+
+
+def test_extra_headers_apply_to_per_user_clients():
+    """Clients made by with_token share the session, so they send the extras too."""
+    base, seen = _client_with_extra_headers(None, {"Host": "netbox.example.com"})
+    base.with_token("nbt_alice.secret").get("status")
+    headers = seen[0].headers
+    assert headers["host"] == "netbox.example.com"
+    assert headers["authorization"] == "Bearer nbt_alice.secret"
+
+
+def test_extra_headers_cannot_replace_json_headers():
+    """The client's own Accept and Content-Type win over extra headers."""
+    client, seen = _client_with_extra_headers("t", {"Accept": "text/html"})
+    client.get("status")
+    assert seen[0].headers["accept"] == "application/json"
+
+
+# ============================================================================
 # Fallback Trigger Conditions
 # ============================================================================
 

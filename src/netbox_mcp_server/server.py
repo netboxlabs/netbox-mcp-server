@@ -1035,6 +1035,10 @@ def main() -> None:
             url=str(settings.netbox_url),
             token=settings.netbox_token.get_secret_value() if settings.netbox_token else None,
             verify_ssl=settings.verify_ssl,
+            extra_headers={
+                name: value.get_secret_value()
+                for name, value in settings.netbox_extra_headers.items()
+            },
         )
         logger.debug("NetBox client initialized successfully")
     except Exception as e:
