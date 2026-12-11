@@ -208,7 +208,7 @@ def _settings_from_env(**env: str) -> Settings:
         return Settings(_env_file=None)
 
 
-def test_extra_headers_default_to_none():
+def test_extra_headers_default_to_empty():
     assert _settings_from_env().netbox_extra_headers == {}
 
 
@@ -242,8 +242,9 @@ def test_extra_headers_cannot_set_authorization(name):
         '{"": "s3cret"}',
         '{"X-Key": "s3cret\\r\\nX-Evil: 1"}',
         '{"X-Key": "s3cr\u00e9t"}',
+        '{"X-Key": "s3cret "}',
     ],
-    ids=["space-in-name", "empty-name", "newline-in-value", "non-ascii-value"],
+    ids=["space-in-name", "empty-name", "newline-in-value", "non-ascii-value", "trailing-space"],
 )
 def test_extra_headers_reject_malformed_headers_without_echoing_values(raw):
     with pytest.raises(ValidationError) as error:

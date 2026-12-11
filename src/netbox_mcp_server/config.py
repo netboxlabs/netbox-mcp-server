@@ -166,10 +166,13 @@ class Settings(BaseSettings):
                     "NETBOX_EXTRA_HEADERS cannot set Authorization; use NETBOX_TOKEN "
                     "or TOKEN_PASSTHROUGH"
                 )
-            # Printable ASCII and tab only: anything else cannot be sent as a header.
-            if re.search(r"[^\t\x20-\x7e]", value.get_secret_value()):
+            # Printable ASCII and tab only, with no whitespace at either end:
+            # anything else cannot be sent as a header.
+            raw = value.get_secret_value()
+            if raw != raw.strip() or re.search(r"[^\t\x20-\x7e]", raw):
                 raise ValueError(
-                    f"Header {name!r} in NETBOX_EXTRA_HEADERS has control or non-ASCII characters"
+                    f"Header {name!r} in NETBOX_EXTRA_HEADERS has surrounding whitespace, "
+                    "control or non-ASCII characters"
                 )
         return v
 
