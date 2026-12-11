@@ -407,3 +407,87 @@ async def test_does_not_write_when_the_client_does_not_support_elicitation(
 
     assert tool_result.is_error is True
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
+
+
+@pytest.mark.parametrize(
+    ("second_answer", "expected_description"),
+    [(True, "Spare"), (False, "Core")],
+    ids=["approve", "answer no"],
+)
+async def test_asks_again_when_the_object_changes_while_the_user_is_asked(
+    netbox: NetBoxFake, second_answer: bool, expected_description: str
+):
+    """When the object changes while the user is asked, the write needs a new approval."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core", "status": "active"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+    # The tool asks again even if the changed field is not one it updates.
+    changed_device = {**old_device, "status": "offline"}
+
+    async def approve_while_someone_changes_the_device(
+        message: str, response_type: Any, params: Any, context: Any
+    ) -> bool:
+        if netbox.objects["dcim/devices", 12] == changed_device:
+            return second_answer
+        # Someone else changes the status while the user approves the first request.
+        netbox.objects["dcim/devices", 12] = changed_device
+        return True
+
+    async with Client(
+        server.mcp, mode="legacy", elicitation_handler=approve_while_someone_changes_the_device
+    ) as client:
+        await client.call_tool(
+            "netbox_update_object",
+            {
+                "object_type": "dcim.device",
+                "object_id": old_device["id"],
+                "delta": {"description": "Spare"},
+            },
+            raise_on_error=False,
+        )
+
+    expected_device = {**changed_device, "description": expected_description}
+    assert netbox.objects["dcim/devices", old_device["id"]] == expected_device
+
+
+@pytest.mark.parametrize("mcp_client", ["2026-07-28"], indirect=True)
+async def test_asks_again_when_the_object_changes_before_the_answer_comes(
+    mcp_client: Client, netbox: NetBoxFake
+):
+    """On MCP 2026-07-28, the tool asks again if the object has changed before the answer."""
+    old_device = {"id": 12, "display": "sw-01", "description": "Core", "status": "active"}
+    netbox.objects["dcim/devices", old_device["id"]] = old_device
+
+    delta = {"description": "Spare"}
+    arguments = {"object_type": "dcim.device", "object_id": old_device["id"], "delta": delta}
+    input_required = await mcp_client.session.call_tool(
+        "netbox_update_object", arguments, allow_input_required=True
+    )
+    assert isinstance(input_required, mcp_types.InputRequiredResult)
+
+    # Someone else changes the status while the user reads the prompt. The tool asks again even
+    # if the changed field is not one it updates.
+    changed_device = {**old_device, "status": "offline"}
+    netbox.objects["dcim/devices", old_device["id"]] = changed_device
+
+    second_result = await mcp_client.session.call_tool(
+        "netbox_update_object",
+        arguments,
+        input_responses={
+            "approval": mcp_types.ElicitResult(action="accept", content={"value": True})
+        },
+        request_state=input_required.request_state,
+        allow_input_required=True,
+    )
+    assert isinstance(second_result, mcp_types.InputRequiredResult)
+    assert netbox.objects["dcim/devices", old_device["id"]] == changed_device
+
+    # The user approves the changed device.
+    await mcp_client.session.call_tool(
+        "netbox_update_object",
+        arguments,
+        input_responses={
+            "approval": mcp_types.ElicitResult(action="accept", content={"value": True})
+        },
+        request_state=second_result.request_state,
+    )
+    assert netbox.objects["dcim/devices", old_device["id"]] == {**changed_device, **delta}
