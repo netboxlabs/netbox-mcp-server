@@ -922,6 +922,7 @@ async def netbox_update_object(
 
     endpoint, _ = _get_endpoint_info(object_type)
     client = get_netbox_client()
+    logger = logging.getLogger(__name__)
 
     current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
     approved_object = None
@@ -949,16 +950,23 @@ async def netbox_update_object(
         approval_response = await _elicit(ctx, request_context.protocol_version, message)
         match approval_response:
             case AcceptedElicitation(data=False):
+                logger.info(f"The user answered no to the update of {object_type} {object_id}")
                 raise ToolError("The user answered no to the update")
             case DeclinedElicitation():
+                logger.info(f"The user declined the update of {object_type} {object_id}")
                 raise ToolError("The user declined the update")
             case CancelledElicitation():
+                logger.info(f"The user cancelled the update of {object_type} {object_id}")
                 raise ToolError("The user cancelled the update")
+        logger.info(f"The user approved the update of {object_type} {object_id}")
 
         approved_object = current_object
         current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
 
-    return await asyncio.to_thread(client.update, endpoint, object_id, delta)
+    updated_object = await asyncio.to_thread(client.update, endpoint, object_id, delta)
+    # Log only the field names: the values can hold secrets, such as in custom fields.
+    logger.info(f"Updated {object_type} {object_id}: {', '.join(delta)}")
+    return updated_object
 
 
 def update_diff(object_type: str, current_object: dict, delta: dict) -> str:
