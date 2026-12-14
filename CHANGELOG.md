@@ -4,12 +4,6 @@
 
 ## v1.6.0 (2026-12-11)
 
-### Bug Fixes
-
-- **config**: Reject extra header values with surrounding whitespace
-  ([#245](https://github.com/netboxlabs/netbox-mcp-server/pull/245),
-  [`c63c5df`](https://github.com/netboxlabs/netbox-mcp-server/commit/c63c5dfc98c70f20d242cac066fb51227fd63fef))
-
 ### Chores
 
 - **deps**: Update astral-sh/setup-uv action to v10.4.2
