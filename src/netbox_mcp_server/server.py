@@ -963,7 +963,11 @@ async def netbox_update_object(
         approved_object = current_object
         current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
 
-    updated_object = await asyncio.to_thread(client.update, endpoint, object_id, delta)
+    try:
+        updated_object = await asyncio.to_thread(client.update, endpoint, object_id, delta)
+    except httpx2.HTTPStatusError as e:
+        # NetBox's response body says which field it rejected and why.
+        raise ToolError(f"{e}\n{e.response.text}") from e
     # Log only the field names: the values can hold secrets, such as in custom fields.
     logger.info(f"Updated {object_type} {object_id}: {', '.join(delta)}")
     return updated_object
