@@ -755,7 +755,7 @@ def netbox_search_objects(
     client = get_netbox_client()
 
     # Build results dictionary (error-resilient)
-    for obj_type in search_types:
+    for obj_type in results:
         try:
             endpoint, fallback = _get_endpoint_info(obj_type)
             response = client.get(

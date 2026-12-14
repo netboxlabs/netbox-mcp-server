@@ -76,6 +76,25 @@ def test_custom_object_types_limits_search_scope(mock_netbox):
     assert set(result.keys()) == {"dcim.device", "dcim.site"}
 
 
+@patch("netbox_mcp_server.server.netbox")
+def test_duplicate_object_types_are_searched_once(mock_netbox):
+    mock_netbox.get.side_effect = [
+        {"results": [{"id": 1}]},
+        {"results": [{"id": 2}]},
+        {"results": [{"id": 3}]},
+    ]
+
+    result = netbox_search_objects(
+        query="test", object_types=["dcim.device", "dcim.site", "dcim.device"]
+    )
+
+    assert [call.args[0] for call in mock_netbox.get.call_args_list] == [
+        "dcim/devices",
+        "dcim/sites",
+    ]
+    assert list(result.items()) == [("dcim.device", [{"id": 1}]), ("dcim.site", [{"id": 2}])]
+
+
 # ============================================================================
 # Field Projection Tests
 # ============================================================================
