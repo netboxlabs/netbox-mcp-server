@@ -170,6 +170,41 @@ def test_parse_cli_args_mcp_auth_token():
         sys.argv = original_argv
 
 
+def test_write_tools_are_disabled_by_default():
+    """Without ENABLE_WRITE_TOOLS, the write tools stay off."""
+    with patch.dict(
+        "os.environ",
+        {"NETBOX_URL": "https://netbox.example.com/", "NETBOX_TOKEN": "tok"},
+        clear=True,
+    ):
+        settings = Settings(_env_file=None)
+
+    assert settings.enable_write_tools is False
+
+
+def test_enable_write_tools_read_from_env():
+    """ENABLE_WRITE_TOOLS env var turns on the write tools."""
+    with patch.dict(
+        "os.environ",
+        {
+            "NETBOX_URL": "https://netbox.example.com/",
+            "NETBOX_TOKEN": "tok",
+            "ENABLE_WRITE_TOOLS": "true",
+        },
+        clear=True,
+    ):
+        settings = Settings(_env_file=None)
+
+    assert settings.enable_write_tools is True
+
+
+def test_parse_cli_args_enable_write_tools(monkeypatch: pytest.MonkeyPatch):
+    """--enable-write-tools maps to the enable_write_tools overlay key."""
+    monkeypatch.setattr(sys, "argv", ["server.py", "--enable-write-tools"])
+
+    assert parse_cli_args()["enable_write_tools"] is True
+
+
 # ===== Logging Configuration Tests =====
 
 
