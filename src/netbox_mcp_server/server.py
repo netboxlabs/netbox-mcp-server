@@ -949,6 +949,8 @@ async def netbox_update_object(
 
         approval_response = await _elicit(ctx, request_context.protocol_version, message)
         match approval_response:
+            case AcceptedElicitation(data=True):
+                logger.info(f"The user approved the update of {object_type} {object_id}")
             case AcceptedElicitation(data=False):
                 logger.info(f"The user answered no to the update of {object_type} {object_id}")
                 raise ToolError("The user answered no to the update")
@@ -958,7 +960,8 @@ async def netbox_update_object(
             case CancelledElicitation():
                 logger.info(f"The user cancelled the update of {object_type} {object_id}")
                 raise ToolError("The user cancelled the update")
-        logger.info(f"The user approved the update of {object_type} {object_id}")
+            case _:
+                raise ToolError("The client sent an unknown response")
 
         approved_object = current_object
         current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
