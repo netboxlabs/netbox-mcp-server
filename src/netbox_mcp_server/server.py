@@ -709,6 +709,8 @@ def netbox_get_changelogs(filters: dict):
     Returns:
         Dictionary with object_type keys and list of matching objects.
         All searched types present in result (empty list if no matches).
+        If some types cannot be searched, their list is empty too. If none can be
+        searched (e.g. invalid token, NetBox unreachable), the call fails.
 
     Example:
         # Search for anything matching "switch"
@@ -752,6 +754,8 @@ def netbox_search_objects(
             raise ValueError(f"Invalid object_type '{obj_type}'. Must be one of:\n{valid_types}")
 
     results = {obj_type: [] for obj_type in search_types}
+    errors: list[Exception] = []
+    logger = logging.getLogger(__name__)
     client = get_netbox_client()
 
     # Build results dictionary (error-resilient)
@@ -769,10 +773,15 @@ def netbox_search_objects(
             )
             # Extract results array from paginated response
             results[obj_type] = response.get("results", [])
-        except Exception:  # noqa: S112 - intentional error-resilient search
+        except Exception as e:
             # Continue searching other types if one fails
             # results[obj_type] already has empty list
-            continue
+            logger.warning(f"Search of {obj_type} failed: {e!r}")
+            errors.append(e)
+
+    # Empty lists would read as "no matches" when nothing was searched at all
+    if errors and len(errors) == len(results):
+        raise errors[0]
 
     return results
 
