@@ -186,6 +186,7 @@ The server supports multiple configuration sources with the following precedence
 | `TRANSPORT` | `stdio` \| `http` | `stdio` | No | MCP transport protocol |
 | `HOST` | String | `127.0.0.1` | If HTTP | Host address for HTTP server |
 | `PORT` | Integer | `8000` | If HTTP | Port for HTTP server |
+| `CORS_ORIGINS` | JSON array of strings | `[]` | No | Browser origins allowed to access the HTTP transport. |
 | `MCP_AUTH_TOKEN` | String | - | No | Bearer token required on the HTTP endpoint. When unset, the HTTP transport is unauthenticated. Clients send `Authorization: Bearer <token>`. |
 | `TOKEN_PASSTHROUGH` | Boolean | `false` | No | HTTP only. Each client sends its own NetBox token and NetBox applies that user's permissions. See [Per-User NetBox Tokens](#per-user-netbox-tokens-token-passthrough). |
 | `VERIFY_SSL` | Boolean | `true` | No | Whether to verify SSL certificates |
@@ -235,6 +236,34 @@ uv run netbox-mcp-server \
   --host 127.0.0.1 \
   --port 8000
 ```
+
+#### Browser Clients (CORS)
+
+Cross-origin browser clients must be explicitly allowed by the HTTP server.
+By default, no cross-origin browser origins are allowed. Specify each frontend
+origin (scheme, hostname and port, if non-default) without a path.
+
+Set `CORS_ORIGINS` to a JSON array in the server's environment or `.env` file:
+
+```bash
+export CORS_ORIGINS='["https://client.example.com","http://localhost:3000"]'
+```
+
+Alternatively, repeat the `--cors-origins` CLI option when starting the HTTP server:
+
+```bash
+uv run netbox-mcp-server --transport http \
+  --cors-origins https://client.example.com \
+  --cors-origins http://localhost:3000
+```
+
+The HTTP middleware allows MCP's GET, POST, DELETE and OPTIONS methods and
+exposes the `mcp-session-id` response header to allowed browser origins.
+DELETE ends an MCP session; it does not delete a NetBox object.
+
+Prefer a list of trusted origins to the wildcard `*`. CORS controls browser
+cross-origin access, not authentication. Keep the existing authentication and
+TLS protections appropriate for your deployment.
 
 #### Per-User NetBox Tokens (Token Passthrough)
 
