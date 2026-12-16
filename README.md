@@ -51,7 +51,7 @@ For chat, use cases, and general MCP discussion, join the NetBox community at [n
     pip install -e .
     ```
 
-3. Verify the server can run: `NETBOX_URL=https://netbox.example.com/ NETBOX_TOKEN=<your-api-token> uv run netbox-mcp-server` (from a clone). Use the same environment variables with `uvx netbox-mcp-server` if running via uvx, or with `netbox-mcp-server` if installed with pip.
+3. Verify the server can run: `NETBOX_URL=https://netbox.example.com/ NETBOX_TOKEN='<your-api-token>' uv run netbox-mcp-server` (from a clone). Use the same environment variables with `uvx netbox-mcp-server` if running via uvx, or with `netbox-mcp-server` if installed with pip.
 
 4. Add the MCP server to your LLM client. See below for some examples with Claude.
 
@@ -64,7 +64,7 @@ Add the server using the `claude mcp add` command:
 ```bash
 claude mcp add --transport stdio netbox \
   --env NETBOX_URL=https://netbox.example.com/ \
-  --env NETBOX_TOKEN=<your-api-token> \
+  --env NETBOX_TOKEN='<your-api-token>' \
   -- uv --directory /path/to/netbox-mcp-server run netbox-mcp-server
 ```
 
@@ -84,7 +84,7 @@ For HTTP transport, first start the server manually:
 ```bash
 # Start the server with HTTP transport (using .env or environment variables)
 NETBOX_URL=https://netbox.example.com/ \
-NETBOX_TOKEN=<your-api-token> \
+NETBOX_TOKEN='<your-api-token>' \
 TRANSPORT=http \
 uv run netbox-mcp-server
 ```
@@ -220,7 +220,7 @@ For web-based MCP clients using HTTP/SSE transport:
 ```bash
 # Using environment variables
 export NETBOX_URL=https://netbox.example.com/
-export NETBOX_TOKEN=<your-api-token>
+export NETBOX_TOKEN='<your-api-token>'
 export TRANSPORT=http
 export HOST=127.0.0.1
 export PORT=8000
@@ -230,7 +230,7 @@ uv run netbox-mcp-server
 # Or using CLI arguments
 uv run netbox-mcp-server \
   --netbox-url https://netbox.example.com/ \
-  --netbox-token <your-api-token> \
+  --netbox-token '<your-api-token>' \
   --transport http \
   --host 127.0.0.1 \
   --port 8000
@@ -392,11 +392,11 @@ docker build -t netbox-mcp-server:latest .
 # Run with HTTP transport (required for Docker containers)
 docker run --rm \
   -e NETBOX_URL=https://netbox.example.com/ \
-  -e NETBOX_TOKEN=<your-api-token> \
+  -e NETBOX_TOKEN='<your-api-token>' \
   -e TRANSPORT=http \
   -e HOST=0.0.0.0 \
   -e PORT=8000 \
-  -e MCP_AUTH_TOKEN=<a-strong-random-token> \
+  -e MCP_AUTH_TOKEN='<a-strong-random-token>' \
   -p 8000:8000 \
   netbox-mcp-server:latest
 ```
@@ -413,11 +413,11 @@ If your NetBox instance is running on your host machine (not in a container), yo
 # For NetBox running on host (macOS/Windows)
 docker run --rm \
   -e NETBOX_URL=http://host.docker.internal:18000/ \
-  -e NETBOX_TOKEN=<your-api-token> \
+  -e NETBOX_TOKEN='<your-api-token>' \
   -e TRANSPORT=http \
   -e HOST=0.0.0.0 \
   -e PORT=8000 \
-  -e MCP_AUTH_TOKEN=<a-strong-random-token> \
+  -e MCP_AUTH_TOKEN='<a-strong-random-token>' \
   -p 8000:8000 \
   netbox-mcp-server:latest
 ```
@@ -429,10 +429,10 @@ docker run --rm \
 ```bash
 docker run --rm \
   -e NETBOX_URL=https://netbox.example.com/ \
-  -e NETBOX_TOKEN=<your-api-token> \
+  -e NETBOX_TOKEN='<your-api-token>' \
   -e TRANSPORT=http \
   -e HOST=0.0.0.0 \
-  -e MCP_AUTH_TOKEN=<a-strong-random-token> \
+  -e MCP_AUTH_TOKEN='<a-strong-random-token>' \
   -e LOG_LEVEL=DEBUG \
   -e VERIFY_SSL=false \
   -p 8000:8000 \
