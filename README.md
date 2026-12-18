@@ -7,7 +7,7 @@
 > - Docker users: rebuild images with updated CMD
 > - See [CHANGELOG.md](https://github.com/netboxlabs/netbox-mcp-server/blob/main/CHANGELOG.md) for full details
 
-This is a simple read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for NetBox. It enables you to interact with your data in NetBox directly via LLMs that support MCP.
+This is a simple [Model Context Protocol](https://modelcontextprotocol.io/) server for NetBox that is read-only by default. It enables you to interact with your data in NetBox directly via LLMs that support MCP.
 
 The server is intentionally simple: easy to get started with, hard to misuse (read-only by default, no plugin surface), and easy to fork and adapt. Forking under Apache 2.0 is a first-class path for users who need capabilities beyond the project's scope.
 
@@ -25,11 +25,13 @@ For chat, use cases, and general MCP discussion, join the NetBox community at [n
 | `netbox_search_objects` | Searches NetBox objects by a text query, optionally limited by object type and returned fields |
 | `netbox_get_available_prefixes` | Finds free space inside a prefix, optionally split into blocks of a given prefix length, with an optional VRF check |
 
+Write tools are off by default. See [Write Tools](#write-tools).
+
 > Note: Core NetBox object types are always available. Plugin object types can be auto-discovered. See [Plugin Object Type Discovery](#plugin-object-type-discovery). Advanced features (GraphQL, dynamic model discovery, etc.) are deliberately out of scope. See [CONTRIBUTING.md](https://github.com/netboxlabs/netbox-mcp-server/blob/main/CONTRIBUTING.md) for the full scope statement and rationale.
 
 ## Usage
 
-1. Create a read-only API token in NetBox with sufficient permissions for the tool to access the data you want to make available via MCP.
+1. Create an API token in NetBox with read permissions for the data you want to make available via MCP. To use the [write tools](#write-tools), the token also needs write permissions.
 
 2. Install the server. The published package runs without a clone:
 
@@ -167,6 +169,41 @@ devices = netbox_get_objects(
 
 The `fields` parameter uses NetBox's native field filtering. See the [NetBox API documentation](https://docs.netbox.dev/en/stable/integrations/rest-api/) for details.
 
+## Write Tools
+
+Write tools are off by default. To turn them on, set `ENABLE_WRITE_TOOLS=true` or pass `--enable-write-tools`.
+
+The following write tools are currently available:
+
+| Tool | Description |
+|------|-------------|
+| `netbox_update_object` | Updates fields of an existing NetBox object after the user approves the change |
+
+### Approval
+
+Before each write, the tool asks the user to approve it through MCP [elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation), with a prompt like the following. This example updates the status of the device `sw-01` from `active` to `decommissioning`:
+
+```text
+Update Device "sw-01" (ID 12):
+--- current
++++ requested
+@@ -3,9 +3,6 @@
+   "id": 12,
+   "name": "sw-01",
+   "serial": "ABC123",
+-  "status": {
+-    "label": "Active",
+-    "value": "active"
+-  },
++  "status": "decommissioning",
+   "tenant": null
+ }
+```
+
+Nothing is written unless the user approves.
+
+The approval prompt only guards against accidents; whether a change is allowed depends on the NetBox token's permissions.
+
 ## Configuration
 
 The server supports multiple configuration sources with the following precedence (highest to lowest):
@@ -191,6 +228,7 @@ The server supports multiple configuration sources with the following precedence
 | `TOKEN_PASSTHROUGH` | Boolean | `false` | No | HTTP only. Each client sends its own NetBox token and NetBox applies that user's permissions. See [Per-User NetBox Tokens](#per-user-netbox-tokens-token-passthrough). |
 | `VERIFY_SSL` | Boolean | `true` | No | Whether to verify SSL certificates |
 | `ENABLE_PLUGIN_DISCOVERY` | Boolean | `false` | No | Auto-discover plugin object types at startup |
+| `ENABLE_WRITE_TOOLS` | Boolean | `false` | No | Enable tools that change NetBox data. See [Write Tools](#write-tools). |
 | `LOG_LEVEL` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR` \| `CRITICAL` | `INFO` | No | Logging verbosity |
 
 ### Transport Examples
@@ -282,9 +320,9 @@ export TOKEN_PASSTHROUGH=true
 uv run netbox-mcp-server
 ```
 
-Each user creates an API token in NetBox (read-only is enough) and adds it to their
-client. Send it as `Bearer` even for v1 tokens; the server uses the right scheme
-towards NetBox.
+Each user creates an API token in NetBox (read-only is enough unless write tools are
+enabled) and adds it to their client. Send it as `Bearer` even for v1 tokens; the
+server uses the right scheme towards NetBox.
 
 ```bash
 claude mcp add --transport http netbox https://mcp.example.com/mcp \
@@ -366,6 +404,9 @@ VERIFY_SSL=true
 
 # Plugin Discovery (optional, defaults to false)
 # ENABLE_PLUGIN_DISCOVERY=true
+
+# Write Tools (optional, defaults to false)
+# ENABLE_WRITE_TOOLS=true
 
 # Logging (optional, defaults to INFO)
 LOG_LEVEL=INFO

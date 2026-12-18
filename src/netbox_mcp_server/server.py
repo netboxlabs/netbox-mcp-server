@@ -1,8 +1,10 @@
 import argparse
 import asyncio
+import difflib
 import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import re
 import sys
@@ -12,9 +14,19 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlparse, urlsplit
 
 import httpx2
-from fastmcp import FastMCP
+import mcp_types
+from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.elicitation import (
+    AcceptedElicitation,
+    CancelledElicitation,
+    DeclinedElicitation,
+    handle_elicit_accept,
+    parse_elicit_response_type,
+)
+from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, MODERN_PROTOCOL_VERSIONS
 from pydantic import Field, SecretStr
 from starlette.authentication import AuthenticationError
 from starlette.middleware import Middleware
@@ -118,6 +130,15 @@ def parse_cli_args() -> dict[str, Any]:
         help="Auto-discover plugin object types from NetBox at startup",
     )
 
+    # Write settings
+    parser.add_argument(
+        "--enable-write-tools",
+        action="store_true",
+        default=None,
+        dest="enable_write_tools",
+        help="Register tools that change NetBox data (each write asks the user first)",
+    )
+
     # Observability settings
     parser.add_argument(
         "--log-level",
@@ -149,6 +170,8 @@ def parse_cli_args() -> dict[str, Any]:
         overlay["verify_ssl"] = args.verify_ssl
     if args.enable_plugin_discovery is not None:
         overlay["enable_plugin_discovery"] = args.enable_plugin_discovery
+    if args.enable_write_tools is not None:
+        overlay["enable_write_tools"] = args.enable_write_tools
     if args.log_level is not None:
         overlay["log_level"] = args.log_level
 
@@ -349,6 +372,7 @@ DEFAULT_SEARCH_TYPES = [
 ]
 
 mcp = FastMCP("NetBox")
+mcp.disable(tags={"write"})
 netbox: NetBoxRestClient | None = None
 token_passthrough = False
 
@@ -869,6 +893,168 @@ def netbox_get_available_prefixes(
     return results
 
 
+@mcp.tool(
+    tags={"write"},
+    annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
+)
+async def netbox_update_object(
+    object_type: str,
+    object_id: int,
+    delta: Annotated[dict[str, Any], Field(min_length=1)],
+    ctx: Context,
+) -> dict | mcp_types.InputRequiredResult:
+    """
+    Update fields of an existing NetBox object. Writes only if the user approves.
+
+    On clients without elicitation support, it returns an error without writing.
+
+    Args:
+        object_type: String representing the NetBox object type (e.g. "dcim.device", "ipam.ipaddress")
+        object_id: The numeric ID of the object to update
+        delta: A dict of the fields to change and their new values, sent as is as the body of
+               PATCH /api/<endpoint>/<id>/ (e.g. {"status": "decommissioning"}).
+               However, NetBox ignores fields that the endpoint does not define.
+
+    Returns:
+        The updated object dict
+    """
+    if object_type not in NETBOX_OBJECT_TYPES:
+        valid_types = "\n".join(f"- {t}" for t in sorted(NETBOX_OBJECT_TYPES.keys()))
+        raise ValueError(f"Invalid object_type. Must be one of:\n{valid_types}")
+    request_context = ctx.request_context
+    if request_context is None:
+        raise ToolError("No MCP request to ask the user through")
+    if not ctx.session.check_client_capability(
+        mcp_types.ClientCapabilities(elicitation=mcp_types.ElicitationCapability())
+    ):
+        raise ToolError("The client does not support elicitation")
+
+    endpoint, _ = _get_endpoint_info(object_type)
+    client = get_netbox_client()
+    logger = logging.getLogger(__name__)
+
+    current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
+    approved_object = None
+    while current_object != approved_object:
+        message = update_diff(object_type, current_object, delta)
+
+        # On MCP 2026-07-28, the user has answered this request only if the request state holds
+        # the object shown in it.
+        if (
+            request_context.protocol_version in MODERN_PROTOCOL_VERSIONS
+            and ctx.request_state != json.dumps(current_object)
+        ):
+            return mcp_types.InputRequiredResult(
+                request_state=json.dumps(current_object),
+                input_requests={
+                    "approval": mcp_types.ElicitRequest(
+                        params=mcp_types.ElicitRequestFormParams(
+                            message=message,
+                            requested_schema=parse_elicit_response_type(bool).schema,
+                        ),
+                    )
+                },
+            )
+
+        approval_response = await _elicit(ctx, request_context.protocol_version, message)
+        match approval_response:
+            case AcceptedElicitation(data=True):
+                logger.info(f"The user approved the update of {object_type} {object_id}")
+            case AcceptedElicitation(data=False):
+                logger.info(f"The user answered no to the update of {object_type} {object_id}")
+                raise ToolError("The user answered no to the update")
+            case DeclinedElicitation():
+                logger.info(f"The user declined the update of {object_type} {object_id}")
+                raise ToolError("The user declined the update")
+            case CancelledElicitation():
+                logger.info(f"The user cancelled the update of {object_type} {object_id}")
+                raise ToolError("The user cancelled the update")
+            case _:
+                raise ToolError("The client sent an unknown response")
+
+        approved_object = current_object
+        current_object = await asyncio.to_thread(client.get, endpoint, id=object_id)
+
+    try:
+        updated_object = await asyncio.to_thread(client.update, endpoint, object_id, delta)
+    except httpx2.HTTPStatusError as e:
+        # NetBox's response body says which field it rejected and why.
+        raise ToolError(f"{e}\n{e.response.text}") from e
+    # Log only the field names: the values can hold secrets, such as in custom fields.
+    logger.info(f"Updated {object_type} {object_id}: {', '.join(delta)}")
+    return updated_object
+
+
+def update_diff(object_type: str, current_object: dict, delta: dict) -> str:
+    """
+    Make a diff of a NetBox object before and after an update, for the user to review.
+
+    Args:
+        object_type: The NetBox object type of the object (e.g. "dcim.device")
+        current_object: The object as it is in NetBox
+        delta: New values for the fields to update
+
+    Returns:
+        A header naming the object, followed by a unified diff of the object as JSON
+    """
+
+    def dumper(value: Any) -> str:
+        return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
+
+    requested_object = {**current_object, **delta}
+    diff = difflib.unified_diff(
+        # JSON separates lines only with "\n". splitlines() would also split a value at a
+        # character such as U+2028, which JSON allows in a string as it is.
+        dumper(current_object).split("\n"),
+        dumper(requested_object).split("\n"),
+        fromfile="current",
+        tofile="requested",
+        lineterm="",
+    )
+    object_type_name = NETBOX_OBJECT_TYPES[object_type]["name"]
+    header = f"Update {object_type_name} {dumper(current_object['display'])} (ID {current_object['id']}):"
+    return "\n".join([header, *diff])
+
+
+async def _elicit(
+    ctx: Context, protocol_version: str, message: str
+) -> AcceptedElicitation[bool] | DeclinedElicitation | CancelledElicitation:
+    """
+    Elicit the user's approval.
+
+    On MCP 2026-07-28, the tool must first send the request in an InputRequiredResult.
+
+    Args:
+        ctx: The context of the tool call
+        protocol_version: The MCP protocol version of the connection
+        message: The message that asks the user for approval
+
+    Returns:
+        The user's response to the approval request, as ctx.elicit returns it
+
+    Raises:
+        ToolError: If the response is not valid, or the protocol version is not supported
+    """
+    if protocol_version in HANDSHAKE_PROTOCOL_VERSIONS:
+        return await ctx.elicit(message, response_type=bool)
+    if protocol_version not in MODERN_PROTOCOL_VERSIONS:
+        raise ToolError("This MCP protocol version is not supported")
+
+    match ctx.input_responses:
+        case {"approval": mcp_types.ElicitResult(action="accept", content=content)}:
+            # Raises unless the content follows the requested schema:
+            # {"type": "object", "properties": {"value": {"type": "boolean"}}, "required": ["value"]}
+            # As in ctx.elicit, a value that reads as yes or no (such as "yes", "no", 1 or 0)
+            # also counts as a boolean.
+            return handle_elicit_accept(parse_elicit_response_type(bool), content)
+        case {"approval": mcp_types.ElicitResult(action="decline")}:
+            return DeclinedElicitation()
+        case {"approval": mcp_types.ElicitResult(action="cancel")}:
+            return CancelledElicitation()
+        case _:
+            raise ToolError("The client sent no valid response to the approval request")
+
+
 def _get_endpoint_info(object_type: str) -> tuple[str, str | None]:
     """
     Returns (endpoint, fallback_endpoint) for the given object type.
@@ -1059,6 +1245,13 @@ def main() -> None:
         if plugin_types:
             NETBOX_OBJECT_TYPES.update(plugin_types)
             asyncio.run(_update_tool_descriptions())
+
+    if settings.enable_write_tools:
+        logger.warning(
+            "Write tools are enabled. netbox_update_object can change NetBox data "
+            "after the user approves each change."
+        )
+        mcp.enable(tags={"write"})
 
     try:
         if settings.transport == "stdio":
