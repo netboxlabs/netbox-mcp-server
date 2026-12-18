@@ -185,6 +185,30 @@ def test_continues_searching_when_one_type_fails(mock_netbox):
     assert result["dcim.device"] == []
 
 
+@patch("netbox_mcp_server.server.netbox")
+def test_raises_when_every_type_fails(mock_netbox):
+    """Should report the error instead of returning empty lists when nothing was searched."""
+    mock_netbox.get.side_effect = ConnectionError("NetBox is unreachable")
+
+    with pytest.raises(ConnectionError, match="NetBox is unreachable"):
+        netbox_search_objects(query="test", object_types=["dcim.device", "dcim.site"])
+
+    # Every type is still tried before giving up
+    assert mock_netbox.get.call_count == 2
+
+
+@patch("netbox_mcp_server.server.netbox")
+def test_logs_types_that_could_not_be_searched(mock_netbox, caplog):
+    """Should log which type failed, since its empty list looks like no matches."""
+    mock_netbox.get.side_effect = [Exception("API error"), {"results": [{"id": 1}]}]
+
+    result = netbox_search_objects(query="test", object_types=["dcim.device", "dcim.site"])
+
+    assert result == {"dcim.device": [], "dcim.site": [{"id": 1}]}
+    assert "dcim.device" in caplog.text
+    assert "API error" in caplog.text
+
+
 # ============================================================================
 # NetBox API Integration Tests
 # ============================================================================
