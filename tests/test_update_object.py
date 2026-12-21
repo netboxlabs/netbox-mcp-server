@@ -233,6 +233,35 @@ async def test_returns_an_error_when_netbox_denies_the_change(
     assert netbox.objects["dcim/devices", old_device["id"]] == old_device
 
 
+@pytest.mark.parametrize(
+    ("object_type", "type_info"),
+    [
+        ("users.token", {"name": "Token", "endpoint": "users/tokens"}),
+        ("core.job", {"name": "Job", "endpoint": "core/jobs"}),
+        ("extras.tag", {"name": "Tag", "endpoint": "extras/tags"}),
+        ("netbox_dns.zone", {"name": "Zone", "endpoint": "plugins/netbox-dns/zones"}),
+    ],
+)
+async def test_refuses_updates_to_restricted_object_types_before_contacting_netbox(
+    object_type: str,
+    type_info: dict[str, str],
+    mcp_client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Updates to the users, core and extras apps and to plugins fail before using NetBox."""
+    monkeypatch.setitem(server.NETBOX_OBJECT_TYPES, object_type, type_info)
+    get_client = Mock()
+    monkeypatch.setattr(server, "get_netbox_client", get_client)
+
+    with pytest.raises(ToolError, match=f"Updates to {object_type} are not allowed"):
+        await mcp_client.call_tool(
+            "netbox_update_object",
+            {"object_type": object_type, "object_id": 1, "delta": {"description": "Spare"}},
+        )
+
+    get_client.assert_not_called()
+
+
 async def test_rejects_an_invalid_object_type(mcp_client: Client, netbox: NetBoxFake):
     """When the object type is not a NetBox object type, the tool returns an error."""
     old_device = {"id": 12, "display": "sw-01", "description": "Core"}
