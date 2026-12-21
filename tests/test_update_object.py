@@ -121,6 +121,29 @@ def test_update_diff_is_a_diff_of_the_object_before_and_after_the_update():
     )
 
 
+def test_update_diff_keeps_the_custom_fields_not_in_the_delta():
+    """As NetBox merges custom fields on update, the other custom fields stay unchanged."""
+    device = {"id": 12, "display": "sw-01", "custom_fields": {"owner": "neteng", "rack_unit": 4}}
+
+    diff = server.update_diff("dcim.device", device, {"custom_fields": {"owner": "ops"}})
+
+    assert diff == "\n".join(
+        [
+            'Update Device "sw-01" (ID 12):',
+            "--- current",
+            "+++ requested",
+            "@@ -1,6 +1,6 @@",
+            " {",
+            '   "custom_fields": {',
+            '-    "owner": "neteng",',
+            '+    "owner": "ops",',
+            '     "rack_unit": 4',
+            "   },",
+            '   "display": "sw-01",',
+        ]
+    )
+
+
 def test_update_diff_keeps_each_value_on_one_line():
     """A line break in a value or in the display name does not add a line to the diff."""
     device = {"id": 12, "display": "sw-01\n--- current", "description": "Core"}
