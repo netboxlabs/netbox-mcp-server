@@ -1017,6 +1017,14 @@ def update_diff(object_type: str, current_object: dict, delta: dict) -> str:
         return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
 
     requested_object = {**current_object, **delta}
+    # custom_fields maps each custom field to its value, and delta["custom_fields"] holds only
+    # the custom fields being changed. Replacing the whole dict would make the diff show the
+    # other custom fields as removed, so merge the changes into the existing dict instead.
+    if "custom_fields" in delta:
+        requested_object["custom_fields"] = {
+            **current_object.get("custom_fields", {}),
+            **delta["custom_fields"],
+        }
     diff = difflib.unified_diff(
         # JSON separates lines only with "\n". splitlines() would also split a value at a
         # character such as U+2028, which JSON allows in a string as it is.
