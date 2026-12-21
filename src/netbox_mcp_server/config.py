@@ -134,6 +134,22 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
+    def validate_write_tools_authentication(self) -> "Settings":
+        """Ensure write tools served over the network only serve authenticated clients."""
+        if not self.enable_write_tools:
+            return self
+
+        match self.transport:
+            case "http":
+                client_authentications = [
+                    self.mcp_auth_token is not None,
+                    self.token_passthrough,
+                ]
+                if not any(client_authentications):
+                    raise ValueError("Write tools require authentication over HTTP")
+        return self
+
+    @model_validator(mode="after")
     def validate_token_settings(self) -> "Settings":
         """Ensure exactly one way of getting NetBox tokens is configured."""
         if not self.token_passthrough:

@@ -5,7 +5,7 @@ import sys
 from unittest.mock import patch
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from netbox_mcp_server.config import Settings, configure_logging
 from netbox_mcp_server.server import parse_cli_args
@@ -196,6 +196,36 @@ def test_enable_write_tools_read_from_env():
         settings = Settings(_env_file=None)
 
     assert settings.enable_write_tools is True
+
+
+def test_settings_requires_authentication_for_http_writes() -> None:
+    with pytest.raises(ValidationError, match="Write tools require authentication over HTTP"):
+        _settings_from_env(TRANSPORT="http", ENABLE_WRITE_TOOLS="true")
+
+
+def test_settings_accepts_http_writes_with_mcp_auth_token() -> None:
+    settings = _settings_from_env(
+        TRANSPORT="http",
+        ENABLE_WRITE_TOOLS="true",
+        MCP_AUTH_TOKEN="secret",
+    )
+
+    assert settings.enable_write_tools is True
+    assert settings.mcp_auth_token == SecretStr("secret")
+
+
+def test_settings_accepts_http_writes_with_token_passthrough() -> None:
+    with patch.dict("os.environ", {}, clear=True):
+        settings = Settings(
+            netbox_url="https://netbox.example.com/",
+            transport="http",
+            enable_write_tools=True,
+            token_passthrough=True,
+            _env_file=None,
+        )
+
+    assert settings.enable_write_tools is True
+    assert settings.token_passthrough is True
 
 
 def test_parse_cli_args_enable_write_tools(monkeypatch: pytest.MonkeyPatch):

@@ -173,6 +173,9 @@ The `fields` parameter uses NetBox's native field filtering. See the [NetBox API
 
 Write tools are off by default. To turn them on, set `ENABLE_WRITE_TOOLS=true` or pass `--enable-write-tools`.
 
+> [!IMPORTANT]
+> When write tools are enabled over HTTP (`TRANSPORT=http`), you must set `MCP_AUTH_TOKEN` or enable token passthrough (`TOKEN_PASSTHROUGH=true`). If neither is configured, configuration validation fails.
+
 The following write tools are currently available:
 
 | Tool | Description |
@@ -223,8 +226,8 @@ The server supports multiple configuration sources with the following precedence
 | `TRANSPORT` | `stdio` \| `http` | `stdio` | No | MCP transport protocol |
 | `HOST` | String | `127.0.0.1` | If HTTP | Host address for HTTP server |
 | `PORT` | Integer | `8000` | If HTTP | Port for HTTP server |
-| `MCP_AUTH_TOKEN` | String | - | No | Bearer token required on the HTTP endpoint. When unset, the HTTP transport is unauthenticated. Clients send `Authorization: Bearer <token>`. |
-| `TOKEN_PASSTHROUGH` | Boolean | `false` | No | HTTP only. Each client sends its own NetBox token and NetBox applies that user's permissions. See [Per-User NetBox Tokens](#per-user-netbox-tokens-token-passthrough). |
+| `MCP_AUTH_TOKEN` | String | - | Conditional | Bearer token required on the HTTP endpoint. When unset, the HTTP transport is unauthenticated. Clients send `Authorization: Bearer <token>`. Cannot be combined with `TOKEN_PASSTHROUGH`. If write tools are enabled, see [Write Tools](#write-tools). |
+| `TOKEN_PASSTHROUGH` | Boolean | `false` | Conditional | HTTP only. Each client sends its own NetBox token and NetBox applies that user's permissions. See [Per-User NetBox Tokens](#per-user-netbox-tokens-token-passthrough). If write tools are enabled, see [Write Tools](#write-tools). |
 | `VERIFY_SSL` | Boolean | `true` | No | Whether to verify SSL certificates |
 | `ENABLE_PLUGIN_DISCOVERY` | Boolean | `false` | No | Auto-discover plugin object types at startup |
 | `ENABLE_WRITE_TOOLS` | Boolean | `false` | No | Enable tools that change NetBox data. See [Write Tools](#write-tools). |
