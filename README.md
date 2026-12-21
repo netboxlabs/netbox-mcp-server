@@ -182,6 +182,8 @@ The following write tools are currently available:
 |------|-------------|
 | `netbox_update_object` | Updates fields of an existing NetBox object after the user approves the change |
 
+The server refuses updates to all objects in the `users`, `core`, and `extras` apps (including tags and journal entries) and to all plugin objects. It rejects these requests before asking for approval or contacting NetBox.
+
 ### Approval
 
 Before each write, the tool asks the user to approve it through MCP [elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation), with a prompt like the following. This example updates the status of the device `sw-01` from `active` to `decommissioning`:
@@ -534,7 +536,7 @@ uv run netbox-mcp-server --enable-plugin-discovery
 
 At startup, the server queries NetBox's `core/object-types` API endpoint (with `extras/object-types` fallback for NetBox < 4.4) to find all installed plugin models that have REST API endpoints. These are merged into the runtime type registry alongside the core types.
 
-Discovered plugin types use the `app_label.model` naming convention (e.g., `netbox_dns.zone`, `netbox_inventory.asset`) and work with all existing tools (`netbox_get_objects`, `netbox_get_object_by_id`, `netbox_search_objects`).
+Discovered plugin types use the `app_label.model` naming convention (e.g., `netbox_dns.zone`, `netbox_inventory.asset`) and are available to read tools only (`netbox_get_objects`, `netbox_get_object_by_id`, `netbox_search_objects`).
 
 ### Requirements
 

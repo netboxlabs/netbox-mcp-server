@@ -16,6 +16,7 @@ from urllib.parse import urlparse, urlsplit
 import httpx2
 import mcp_types
 from fastmcp import Context, FastMCP
+from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
@@ -38,6 +39,7 @@ from starlette.responses import JSONResponse, Response
 from netbox_mcp_server.config import Settings, configure_logging
 from netbox_mcp_server.netbox_client import NetBoxRestClient
 from netbox_mcp_server.netbox_types import NETBOX_OBJECT_TYPES
+from netbox_mcp_server.policy import PolicyViolationError, WritePolicy
 
 
 def parse_cli_args() -> dict[str, Any]:
@@ -884,6 +886,21 @@ def netbox_get_available_prefixes(
     return results
 
 
+def write_policy() -> WritePolicy:
+    """Return the policy that allows writes to the core NetBox apps except users, core and extras."""
+    return WritePolicy(
+        allowed_patterns=(
+            "circuits.*",
+            "dcim.*",
+            "ipam.*",
+            "tenancy.*",
+            "virtualization.*",
+            "vpn.*",
+            "wireless.*",
+        )
+    )
+
+
 @mcp.tool(
     tags={"write"},
     annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
@@ -893,6 +910,7 @@ async def netbox_update_object(
     object_id: int,
     delta: Annotated[dict[str, Any], Field(min_length=1)],
     ctx: Context,
+    policy: WritePolicy = Depends(write_policy),  # noqa: B008 - FastMCP dependency
 ) -> dict | mcp_types.InputRequiredResult:
     """
     Update fields of an existing NetBox object. Writes only if the user approves.
@@ -912,6 +930,12 @@ async def netbox_update_object(
     if object_type not in NETBOX_OBJECT_TYPES:
         valid_types = "\n".join(f"- {t}" for t in sorted(NETBOX_OBJECT_TYPES.keys()))
         raise ValueError(f"Invalid object_type. Must be one of:\n{valid_types}")
+
+    try:
+        policy.validate(object_type)
+    except PolicyViolationError as error:
+        raise ToolError(str(error)) from error
+
     request_context = ctx.request_context
     if request_context is None:
         raise ToolError("No MCP request to ask the user through")
