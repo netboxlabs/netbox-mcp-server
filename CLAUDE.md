@@ -184,7 +184,7 @@ See `NETBOX_OBJECT_TYPES` in `server.py` for complete list.
 - `NETBOX_URL`: Base URL of NetBox instance (e.g., `https://netbox.example.com/`)
 - `NETBOX_TOKEN`: API token with appropriate permissions, read-only unless write tools are enabled (unset when `TOKEN_PASSTHROUGH` is on)
 - `TOKEN_PASSTHROUGH`: HTTP only; use each client's own NetBox token so NetBox applies per-user permissions
-- `ENABLE_WRITE_TOOLS`: Enable the write tools (default: off); each write needs the user's approval
+- `ENABLE_WRITE_TOOLS`: Enable the write tools (default: off); each write needs the user's approval. HTTP requires client authentication when write tools are enabled. See [Write Tools in the README](README.md#write-tools) for details.
 - `LOG_LEVEL`: Logging verbosity (default: `INFO`, options: `DEBUG`, `WARNING`, `ERROR`)
 
 ## Security Considerations
