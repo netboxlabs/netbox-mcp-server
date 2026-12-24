@@ -1,7 +1,9 @@
 """Tests for configuration management."""
 
 import logging
+import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -29,6 +31,34 @@ def test_settings_requires_netbox_token():
         pytest.raises(ValidationError, match="netbox_token"),
     ):
         Settings(netbox_url="https://netbox.example.com/", _env_file=None)
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+@pytest.mark.parametrize("source", ["env", "cli"])
+def test_startup_rejects_blank_netbox_token(blank: str, source: str, tmp_path: Path) -> None:
+    """The CLI must reject a missing shared credential before starting transport."""
+    command = [sys.executable, "-m", "netbox_mcp_server"]
+    env = {"NETBOX_URL": "https://netbox.example.com/"}
+    if source == "env":
+        env["NETBOX_TOKEN"] = blank
+    else:
+        command.extend(["--netbox-token", blank])
+
+    result = subprocess.run(  # noqa: S603 - controlled executable and arguments
+        command,
+        env=env,
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "Configuration error:" in result.stderr
+    assert "netbox_token is required" in result.stderr
+    assert "Starting NetBox MCP Server" not in result.stderr
 
 
 def test_settings_validates_url_format():
