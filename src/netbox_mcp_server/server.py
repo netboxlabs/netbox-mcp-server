@@ -1090,6 +1090,9 @@ def main() -> None:
                     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
                     allow_headers=[
                         "Authorization",
+                        # Sent with every request from MCP revision 2026-07-28 on
+                        "mcp-method",
+                        "mcp-name",
                         "mcp-protocol-version",
                         "mcp-session-id",
                     ],

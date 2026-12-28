@@ -70,6 +70,21 @@ def test_allowed_origin_can_preflight_mcp_methods(http_client: TestClient, metho
     assert response.headers["access-control-allow-origin"] == ORIGIN
 
 
+def test_allowed_origin_can_preflight_modern_tool_calls(http_client: TestClient) -> None:
+    """MCP revision 2026-07-28 clients name the method and tool in request headers."""
+    response = http_client.options(
+        "/mcp/",
+        headers={
+            "Origin": ORIGIN,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": (
+                "content-type,mcp-method,mcp-name,mcp-protocol-version"
+            ),
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
 def test_unconfigured_origin_cannot_preflight_delete(http_client: TestClient) -> None:
     response = http_client.options(
         "/mcp/",
