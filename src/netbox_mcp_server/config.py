@@ -133,7 +133,7 @@ class Settings(BaseSettings):
     def validate_token_settings(self) -> "Settings":
         """Ensure exactly one way of getting NetBox tokens is configured."""
         if not self.token_passthrough:
-            if self.netbox_token is None:
+            if self.netbox_token is None or not self.netbox_token.get_secret_value().strip():
                 raise ValueError("netbox_token is required unless TOKEN_PASSTHROUGH is enabled")
             return self
 
