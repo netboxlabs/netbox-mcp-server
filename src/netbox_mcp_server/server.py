@@ -469,6 +469,10 @@ def validate_filters(filters: dict) -> None:
                   sites = netbox_get_objects('dcim.site', {'name': 'NYC'})
                   netbox_get_objects('dcim.device', {'site_id': sites['results'][0]['id']})
 
+                Exact IP or MAC lookups (an address without a mask matches any mask):
+                  netbox_get_objects('ipam.ipaddress', {'address': '10.0.0.1'})
+                  netbox_get_objects('dcim.interface', {'mac_address': '00:1a:2b:3c:4d:5e'})
+
         fields: Optional list of specific fields to return
                 **IMPORTANT: ALWAYS USE THIS PARAMETER TO MINIMIZE TOKEN USAGE**
                 Field filtering significantly reduces response payload and is critical for performance.
@@ -693,7 +697,9 @@ def netbox_get_changelogs(filters: dict):
 
     Args:
         query: Search term (device names, IPs, serial numbers, hostnames, site names)
-               Examples: 'switch01', '192.168.1.1', 'NYC-DC1', 'SN123456'
+               Examples: 'switch01', 'NYC-DC1', 'SN123456'
+               An IP query is a starts-with match ('10.0.0.1' also matches 10.0.0.10).
+               For an exact IP, use netbox_get_objects with the 'address' filter.
         object_types: Limit search to specific types (optional)
                      Default: ["""
     + "', '".join(DEFAULT_SEARCH_TYPES)
@@ -718,13 +724,6 @@ def netbox_get_changelogs(filters: dict):
         # Returns: {
         #   'dcim.device': [{'id': 1, 'name': 'switch-01', ...}],
         #   'dcim.site': [],
-        #   ...
-        # }
-
-        # Search for IP address
-        results = netbox_search_objects('192.168.1.100')
-        # Returns: {
-        #   'ipam.ipaddress': [{'id': 42, 'address': '192.168.1.100/24', ...}],
         #   ...
         # }
 
