@@ -186,10 +186,11 @@ class NetBoxRestClient(NetBoxClientBase):
         self.verify_ssl = verify_ssl
         self.session = session or httpx2.Client(verify=self.verify_ssl)
         # Extra headers go on the shared session, so clients from with_token send
-        # them too. Listed first: they cannot replace the JSON headers.
+        # them too. Apply JSON headers separately so the case-insensitive HTTP
+        # header mapping replaces any conflicting extra headers.
+        self.session.headers.update(extra_headers or {})
         self.session.headers.update(
             {
-                **(extra_headers or {}),
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             }

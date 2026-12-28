@@ -68,11 +68,24 @@ def test_extra_headers_apply_to_per_user_clients():
     assert headers["authorization"] == "Bearer nbt_alice.secret"
 
 
-def test_extra_headers_cannot_replace_json_headers():
-    """The client's own Accept and Content-Type win over extra headers."""
-    client, seen = _client_with_extra_headers("t", {"Accept": "text/html"})
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("Accept", "text/html"),
+        ("accept", "text/html"),
+        ("aCcEpT", "text/html"),
+        ("Content-Type", "text/plain"),
+        ("content-type", "text/plain"),
+        ("cOnTeNt-TyPe", "text/plain"),
+    ],
+)
+def test_extra_headers_cannot_replace_json_headers(name: str, value: str) -> None:
+    """The client's own JSON headers win regardless of extra header casing."""
+    client, seen = _client_with_extra_headers(None, {name: value, "X-Gateway-Key": "k"})
     client.get("status")
-    assert seen[0].headers["accept"] == "application/json"
+    assert seen[0].headers.get_list("accept") == ["application/json"]
+    assert seen[0].headers.get_list("content-type") == ["application/json"]
+    assert seen[0].headers["x-gateway-key"] == "k"
 
 
 # ============================================================================

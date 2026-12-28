@@ -335,6 +335,7 @@ export NETBOX_EXTRA_HEADERS='{"CF-Access-Client-Id": "<id>", "CF-Access-Client-S
 - Only the person running the server can set these; MCP clients cannot add or change them.
 - Values are treated as secrets: the startup log lists header names only.
 - `Authorization` cannot be set here. Use `NETBOX_TOKEN` or token passthrough.
+- The client always sends `Accept: application/json` and `Content-Type: application/json`. Extra headers cannot override these values, regardless of header-name casing.
 - The server refuses to start if the value is not valid JSON or a header is malformed.
 
 ### Example .env File
