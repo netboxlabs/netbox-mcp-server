@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.15-alpine3.24@sha256:8dd93c7c85ffa0a934cdbc771f47a0ed90866abb0a0a06ecc3a158764db1d9f1
 LABEL org.opencontainers.image.title="NetBox MCP Server" \
-      org.opencontainers.image.description="A read-only MCP server for NetBox" \
+      org.opencontainers.image.description="An MCP server for NetBox, read-only by default" \
       org.opencontainers.image.url="https://github.com/netboxlabs/netbox-mcp-server" \
       org.opencontainers.image.source="https://github.com/netboxlabs/netbox-mcp-server" \
       org.opencontainers.image.vendor="NetBox Labs" \

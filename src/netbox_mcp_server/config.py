@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     enable_plugin_discovery: bool = False
     """Whether to auto-discover plugin object types from NetBox at startup"""
 
+    # ===== Write Settings =====
+    enable_write_tools: bool = False
+    """Whether to register tools that change NetBox data (each write asks the user first)"""
+
     # ===== Security Settings =====
     verify_ssl: bool = True
     """Whether to verify SSL certificates when connecting to NetBox"""
@@ -128,6 +132,22 @@ class Settings(BaseSettings):
                 "(e.g., https://netbox.example.com/)"
             )
         return v
+
+    @model_validator(mode="after")
+    def validate_write_tools_authentication(self) -> "Settings":
+        """Ensure write tools served over the network only serve authenticated clients."""
+        if not self.enable_write_tools:
+            return self
+
+        match self.transport:
+            case "http":
+                client_authentications = [
+                    self.mcp_auth_token is not None,
+                    self.token_passthrough,
+                ]
+                if not any(client_authentications):
+                    raise ValueError("Write tools require authentication over HTTP")
+        return self
 
     @model_validator(mode="after")
     def validate_token_settings(self) -> "Settings":
@@ -205,6 +225,7 @@ class Settings(BaseSettings):
             "transport": self.transport,
             "verify_ssl": self.verify_ssl,
             "enable_plugin_discovery": self.enable_plugin_discovery,
+            "enable_write_tools": self.enable_write_tools,
             "log_level": self.log_level,
         }
         if self.transport == "http":
