@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: step-security/setup-uv@735921155ca729504d763da083547973a90626fa # v10.4.2
 
       - name: Compute next version and update files
         id: semrel
