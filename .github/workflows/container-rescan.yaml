@@ -19,6 +19,11 @@ jobs:
       IMAGE_REF: docker.io/netboxlabs/netbox-mcp-server:latest
 
     steps:
+      - name: Harden the runner (audit)
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
       - name: Pull image
         run: docker pull "$IMAGE_REF"
 
@@ -33,6 +38,10 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM,LOW
           ignore-unfixed: true
           exit-code: "0"
+          # Under the runner's temp directory, not the action's default of
+          # $GITHUB_WORKSPACE/.cache/trivy. A database written into the
+          # workspace reads as overwritten source code to Harden-Runner.
+          cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Build rescan summary
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

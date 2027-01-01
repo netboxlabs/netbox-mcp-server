@@ -28,6 +28,11 @@ jobs:
       TRIVY_DISABLE_VEX_NOTICE: "true"
 
     steps:
+      - name: Harden the runner (audit)
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -55,6 +60,10 @@ jobs:
           ignore-unfixed: true
           exit-code: "0"
           list-all-pkgs: "true"
+          # Under the runner's temp directory, not the action's default of
+          # $GITHUB_WORKSPACE/.cache/trivy. A database written into the
+          # workspace reads as overwritten source code to Harden-Runner.
+          cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Build scan summary
         id: scan-summary
