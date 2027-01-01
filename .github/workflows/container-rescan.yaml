@@ -23,7 +23,7 @@ jobs:
         run: docker pull "$IMAGE_REF"
 
       - name: Scan for vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: step-security/trivy-action@4d04e2d32ba36aae5693467644b22741d68f9115 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE_REF }}
           format: json
